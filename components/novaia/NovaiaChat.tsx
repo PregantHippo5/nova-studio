@@ -136,6 +136,7 @@ export default function NovaiaChat({ locale, copy }: { locale: Locale; copy: Nov
   const stopDictRef = useRef<(() => void) | null>(null);
   const [voiceServer, setVoiceServer] = useState(false);
   const [hands, setHands] = useState<'off' | 'listening' | 'thinking' | 'speaking'>('off');
+  const levelRef = useRef(0); // niveau du micro, lu par l'écran vocal sans re-rendu
   const [voiceSub, setVoiceSub] = useState<VoiceSub>(null); // dernière phrase affichée en plein écran
   const handsRef = useRef<'off' | 'listening' | 'thinking' | 'speaking'>('off');
   const listenerRef = useRef<Listener | null>(null);
@@ -899,6 +900,9 @@ export default function NovaiaChat({ locale, copy }: { locale: Locale; copy: Nov
     stopDictRef.current?.();
     startListener({
       onUtterance: (w) => void onUtterance(w),
+      onLevel: (r) => {
+        levelRef.current = r;
+      },
       onSpeechStart: () => {
         setVoiceSub(null);
         // la personne reparle : on repousse l'envoi du début de phrase gardé
@@ -1511,6 +1515,7 @@ export default function NovaiaChat({ locale, copy }: { locale: Locale; copy: Nov
               label={hands === 'listening' ? pc.handsListening : hands === 'thinking' ? pc.handsThinking : pc.handsSpeaking}
               sub={voiceSub}
               stopLabel={pc.handsStop}
+              levelRef={levelRef}
               onStop={stopHands}
             />
           )}

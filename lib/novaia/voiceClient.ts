@@ -63,6 +63,7 @@ export function wavDataUrl(chunksIn: Float32Array[], total: number): string {
 
 export async function startListener(opts: {
   onSpeechStart?: () => void;
+  onLevel?: (rms: number) => void; // niveau du micro (pour animer l'écran vocal)
   onUtterance: (wav: string) => void;
 }): Promise<Listener> {
   const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
@@ -104,6 +105,7 @@ export async function startListener(opts: {
     let sum = 0;
     for (let i = 0; i < ds.length; i++) sum += ds[i] * ds[i];
     const rms = Math.sqrt(sum / Math.max(1, ds.length));
+    opts.onLevel?.(rms);
     const now = performance.now();
     const voiced = rms > Math.max(0.02, noise * 3.5);
 
