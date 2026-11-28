@@ -20,8 +20,9 @@ import { isPdf, openPdf, type OpenedPdf } from '@/lib/novaia/pdf';
 import { createClient } from '@/lib/supabase/client';
 import { cleanTool, closeFences, toolOf, type ToolName } from '@/lib/novaia/sources';
 import ToolChip from '@/components/novaia/ToolChip';
+import VoiceOverlay, { type VoiceSub } from '@/components/novaia/VoiceOverlay';
 import SourceChip from '@/components/novaia/SourceChip';
-import { dictationSupported, ttsSupported, startDictation, speak, stopSpeaking } from '@/lib/novaia/voice';
+import { dictationSupported, ttsSupported, startDictation, speak, stopSpeaking, plainForSpeech } from '@/lib/novaia/voice';
 import { startListener, unlockAudio, playServerTts, stopServerTts, prefetchFillers, playFiller, fillerBusy, whenFillerDone, type Listener } from '@/lib/novaia/voiceClient';
 import { isHallucination, isFragment, kindForState } from '@/lib/novaia/voiceFlow';
 import {
@@ -135,6 +136,7 @@ export default function NovaiaChat({ locale, copy }: { locale: Locale; copy: Nov
   const stopDictRef = useRef<(() => void) | null>(null);
   const [voiceServer, setVoiceServer] = useState(false);
   const [hands, setHands] = useState<'off' | 'listening' | 'thinking' | 'speaking'>('off');
+  const [voiceSub, setVoiceSub] = useState<VoiceSub>(null); // dernière phrase affichée en plein écran
   const handsRef = useRef<'off' | 'listening' | 'thinking' | 'speaking'>('off');
   const listenerRef = useRef<Listener | null>(null);
   const awaitReplyRef = useRef<'no' | 'sent' | 'running'>('no');
@@ -823,6 +825,7 @@ export default function NovaiaChat({ locale, copy }: { locale: Locale; copy: Nov
   };
 
   const stopHands = () => {
+    setVoiceSub(null);
     clearHold();
     clearFillers();
     listenerRef.current?.stop();
@@ -840,6 +843,7 @@ export default function NovaiaChat({ locale, copy }: { locale: Locale; copy: Nov
     listenerRef.current?.pause();
     setHandsBoth('thinking');
     awaitReplyRef.current = 'sent';
+    setVoiceSub({ who: 'user', text });
     sendRef.current(text);
     startFillers();
     window.setTimeout(() => {
@@ -880,6 +884,7 @@ export default function NovaiaChat({ locale, copy }: { locale: Locale; copy: Nov
     const full = held ? `${held.text} ${text}`.trim() : text;
     if (isFragment(full, lg) && (held?.count ?? 0) < 2) {
       // phrase coupée (pause pour réfléchir) : on attend la suite quelques secondes avant de répondre
+      setVoiceSub({ who: 'user', text: full });
       holdRef.current = { text: full, count: (held?.count ?? 0) + 1, timer: window.setTimeout(() => deliver(full), 4500) };
       return backToListening();
     }
@@ -895,6 +900,7 @@ export default function NovaiaChat({ locale, copy }: { locale: Locale; copy: Nov
     startListener({
       onUtterance: (w) => void onUtterance(w),
       onSpeechStart: () => {
+        setVoiceSub(null);
         // la personne reparle : on repousse l'envoi du début de phrase gardé
         const h = holdRef.current;
         if (h) {
@@ -923,6 +929,7 @@ export default function NovaiaChat({ locale, copy }: { locale: Locale; copy: Nov
       const last = conv?.messages[conv.messages.length - 1];
       if (!last || last.role !== 'assistant' || last.error) return backToListening();
       setHandsBoth('speaking');
+      setVoiceSub({ who: 'ai', text: plainForSpeech(last.content) });
       speakAny(last.content, backToListening);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1499,17 +1506,13 @@ export default function NovaiaChat({ locale, copy }: { locale: Locale; copy: Nov
           className="p-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] md:px-5 md:pb-4 md:pt-2"
         >
           {hands !== 'off' && (
-            <div role="status" className="nv-glass mx-auto mb-2 flex max-w-3xl items-center justify-between gap-3 rounded-[20px] px-4 py-2.5 text-[0.9rem] text-ink">
-              <span className="flex items-center gap-3">
-                <span aria-hidden className={`nv-bars flex h-5 items-center gap-[3px] text-accent ${hands === 'thinking' ? 'opacity-50' : ''}`}>
-                  <span /><span /><span /><span /><span />
-                </span>
-                {hands === 'listening' ? pc.handsListening : hands === 'thinking' ? pc.handsThinking : pc.handsSpeaking}
-              </span>
-              <button type="button" onClick={stopHands} className="rounded-full bg-ink px-3.5 py-1 text-[0.8rem] font-semibold text-paper transition-opacity hover:opacity-85">
-                {pc.handsStop}
-              </button>
-            </div>
+            <VoiceOverlay
+              state={hands}
+              label={hands === 'listening' ? pc.handsListening : hands === 'thinking' ? pc.handsThinking : pc.handsSpeaking}
+              sub={voiceSub}
+              stopLabel={pc.handsStop}
+              onStop={stopHands}
+            />
           )}
           <div className="mx-auto w-full max-w-3xl">
             {notice && (
