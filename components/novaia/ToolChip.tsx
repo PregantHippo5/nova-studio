@@ -22,6 +22,7 @@ const PATHS: Record<ToolName, React.ReactNode> = {
     </>
   ),
   unites: <path d="M4 9h13M13.5 5.5 17 9l-3.5 3.5M20 15H7M10.5 11.5 7 15l3.5 3.5" />,
+  direct: <path d="M3 12h4l2.5-6 4 12L16 12h5" />,
 };
 
 const LABELS: Record<ToolName, { fr: string; en: string }> = {
@@ -30,6 +31,7 @@ const LABELS: Record<ToolName, { fr: string; en: string }> = {
   trace: { fr: 'Courbe tracée', en: 'Plot' },
   date: { fr: 'Horloge', en: 'Clock' },
   unites: { fr: 'Conversion', en: 'Conversion' },
+  direct: { fr: 'En direct', en: 'Live data' },
 };
 
 /** Pastille « outil utilisé » : icône au trait fin + nom de l'outil. */

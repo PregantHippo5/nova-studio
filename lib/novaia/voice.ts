@@ -72,7 +72,7 @@ export function startDictation(
 /** Texte « parlable » : pas de code, pas de liens, pas de bloc de sources, pas de symboles markdown. */
 export function plainForSpeech(md: string): string {
   return md
-    .split(/\n\s*(?:Sources consultées|Sources consulted)/)[0]
+    .split(/\n\s*(?:Sources consultées|Sources consulted|Source ?:)/)[0]
     .replace(/```[\s\S]*?```/g, ' ')
     .replace(/`([^`]*)`/g, '$1')
     .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')

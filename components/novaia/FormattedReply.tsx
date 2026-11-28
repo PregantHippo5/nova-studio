@@ -2,6 +2,8 @@ import { splitBlocks, splitInline, splitText, type Inline } from '@/lib/novaia/f
 import CodeBlock from '@/components/novaia/CodeBlock';
 import Chart from '@/components/novaia/Chart';
 import Math from '@/components/novaia/Math';
+import LiveCard from '@/components/novaia/LiveCard';
+import { parseCard } from '@/lib/novaia/card';
 import { parseChart } from '@/lib/novaia/chart';
 
 /** Une ligne courte qui ressemble à un calcul (« 24 × 2,5 = 60 km ») : affichée comme une formule, centrée. */
@@ -46,10 +48,12 @@ export default function FormattedReply({
   text,
   copyLabel = 'Copier',
   copiedLabel = 'Copié',
+  locale = 'fr',
 }: {
   text: string;
   copyLabel?: string;
   copiedLabel?: string;
+  locale?: 'fr' | 'en';
 }) {
   const blocks = splitBlocks(text);
   if (blocks.length === 0) return <>{text}</>;
@@ -59,6 +63,8 @@ export default function FormattedReply({
       {blocks.map((b, i) => {
         const chart = b.type === 'code' && b.lang === 'nova-chart' ? parseChart(b.text) : null;
         if (chart) return <Chart key={i} data={chart} />;
+        const card = b.type === 'code' && b.lang === 'nova-card' ? parseCard(b.text) : null;
+        if (card) return <LiveCard key={i} data={card} locale={locale} />;
         if (b.type === 'math') return <Math key={i} tex={b.text} display />;
         return b.type === 'code' ? (
           <CodeBlock key={i} code={b.text} lang={b.lang} copyLabel={copyLabel} copiedLabel={copiedLabel} />

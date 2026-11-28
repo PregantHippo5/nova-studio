@@ -1319,7 +1319,7 @@ export default function NovaiaChat({ locale, copy }: { locale: Locale; copy: Nov
                           <div key={w} className="nv-glass flex flex-col rounded-[20px] p-4">
                             <p className="mb-2 text-[0.78rem] font-semibold text-accent">{w === 'a' ? pc.abA : pc.abB}</p>
                             <div className="flex-1 text-[0.95rem] leading-[1.65] text-ink">
-                              <FormattedReply text={w === 'a' ? m.content : m.ab!.textB} copyLabel={copy.copy} copiedLabel={copy.copied} />
+                              <FormattedReply text={w === 'a' ? m.content : m.ab!.textB} copyLabel={copy.copy} copiedLabel={copy.copied} locale={locale === 'en' ? 'en' : 'fr'} />
                             </div>
                             <button
                               type="button"
@@ -1379,7 +1379,7 @@ export default function NovaiaChat({ locale, copy }: { locale: Locale; copy: Nov
                           const tl = toolOf(m.tool, m.content);
                           return tl ? <ToolChip tool={tl} locale={locale} /> : null;
                         })()}
-                        <FormattedReply text={m.content} copyLabel={copy.copy} copiedLabel={copy.copied} />
+                        <FormattedReply text={m.content} copyLabel={copy.copy} copiedLabel={copy.copied} locale={locale === 'en' ? 'en' : 'fr'} />
                       </>
                     ) : (
                       m.content
@@ -1442,7 +1442,7 @@ export default function NovaiaChat({ locale, copy }: { locale: Locale; copy: Nov
                 >
                   {liveText.trim() && (
                     <div className="mb-2 text-[0.98rem] leading-[1.7] text-ink">
-                      <FormattedReply text={closeFences(liveText)} copyLabel={copy.copy} copiedLabel={copy.copied} />
+                      <FormattedReply text={closeFences(liveText)} copyLabel={copy.copy} copiedLabel={copy.copied} locale={locale === 'en' ? 'en' : 'fr'} />
                     </div>
                   )}
                   {steps.length > 1 && !liveText.trim() && (

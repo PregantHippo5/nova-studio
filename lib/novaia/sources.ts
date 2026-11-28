@@ -8,8 +8,8 @@ export interface Source {
   url: string;
 }
 
-export type ToolName = 'calcul' | 'maths' | 'trace' | 'date' | 'unites';
-export const TOOLS: readonly ToolName[] = ['calcul', 'maths', 'trace', 'date', 'unites'];
+export type ToolName = 'calcul' | 'maths' | 'trace' | 'date' | 'unites' | 'direct';
+export const TOOLS: readonly ToolName[] = ['calcul', 'maths', 'trace', 'date', 'unites', 'direct'];
 
 /** Domaine affichable : au moins un point, lettres/chiffres/tirets, pas d'adresse IP ni de « localhost ». */
 export function safeHost(host: string): string | null {
@@ -49,6 +49,7 @@ export function cleanTool(x: unknown): ToolName | undefined {
 export function toolOf(tool: ToolName | undefined, content: string): ToolName | undefined {
   if (tool) return tool;
   if (content.includes('```nova-chart')) return 'trace';
+  if (content.includes('```nova-card')) return 'direct';
   if (/\((?:calcul formel|symbolic computation)\)/.test(content)) return 'maths';
   if (/R[ée]sultat v[ée]rifi[ée]|Result checked|calculs sur trois|calculations out of three|Voici le calcul effectu[ée]|Here is the calculation/.test(content)) return 'calcul';
   return undefined;
