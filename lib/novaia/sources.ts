@@ -25,12 +25,15 @@ export function cleanSources(x: unknown): Source[] {
   const out: Source[] = [];
   for (const s of x.slice(0, 3)) {
     if (typeof s !== 'object' || s === null) continue;
-    const { title, url } = s as Record<string, unknown>;
-    if (typeof title !== 'string' || typeof url !== 'string' || url.length > 600) continue;
+    const o = s as Record<string, unknown>;
+    const url = o.url;
+    const raw = typeof o.title === 'string' ? o.title : o.titre; // le Space envoie « titre » (français)
+    if (typeof url !== 'string' || url.length > 600) continue;
     try {
       const u = new URL(url);
-      if (u.protocol !== 'https:' || u.username || u.password || !safeHost(u.hostname)) continue;
-      out.push({ title: title.slice(0, 120), url: u.toString() });
+      const host = safeHost(u.hostname);
+      if (u.protocol !== 'https:' || u.username || u.password || !host) continue;
+      out.push({ title: (typeof raw === 'string' && raw.trim() ? raw : host).slice(0, 120), url: u.toString() });
     } catch {
       /* lien invalide : ignoré */
     }
