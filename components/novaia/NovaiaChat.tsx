@@ -1390,7 +1390,7 @@ export default function NovaiaChat({ locale, copy }: { locale: Locale; copy: Nov
                           const tl = toolOf(m.tool, m.content);
                           return tl ? <ToolChip tool={tl} locale={locale} /> : null;
                         })()}
-                        <FormattedReply text={m.content} copyLabel={copy.copy} copiedLabel={copy.copied} locale={locale === 'en' ? 'en' : 'fr'} />
+                        <FormattedReply text={m.content} copyLabel={copy.copy} copiedLabel={copy.copied} locale={locale === 'en' ? 'en' : 'fr'} onAsk={idx === messages.length - 1 && !loading ? (t) => send(t) : undefined} />
                       </>
                     ) : (
                       m.content

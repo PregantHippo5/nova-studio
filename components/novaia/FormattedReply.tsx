@@ -49,11 +49,13 @@ export default function FormattedReply({
   copyLabel = 'Copier',
   copiedLabel = 'Copié',
   locale = 'fr',
+  onAsk,
 }: {
   text: string;
   copyLabel?: string;
   copiedLabel?: string;
   locale?: 'fr' | 'en';
+  onAsk?: (t: string) => void;
 }) {
   const blocks = splitBlocks(text);
   if (blocks.length === 0) return <>{text}</>;
@@ -64,7 +66,7 @@ export default function FormattedReply({
         const chart = b.type === 'code' && b.lang === 'nova-chart' ? parseChart(b.text) : null;
         if (chart) return <Chart key={i} data={chart} />;
         const card = b.type === 'code' && b.lang === 'nova-card' ? parseCard(b.text) : null;
-        if (card) return <LiveCard key={i} data={card} locale={locale} />;
+        if (card) return <LiveCard key={i} data={card} locale={locale} onAsk={onAsk} />;
         if (b.type === 'math') return <Math key={i} tex={b.text} display />;
         return b.type === 'code' ? (
           <CodeBlock key={i} code={b.text} lang={b.lang} copyLabel={copyLabel} copiedLabel={copiedLabel} />

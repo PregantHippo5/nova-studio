@@ -7,7 +7,7 @@ export type Row = [string, string];
 export type Icon = 'sun' | 'cloud-sun' | 'cloud' | 'rain' | 'snow' | 'storm' | 'fog';
 const ICONS: readonly Icon[] = ['sun', 'cloud-sun', 'cloud', 'rain', 'snow', 'storm', 'fog'];
 
-export type PriceCard = { k: 'crypto' | 'bourse'; name: string; sym: string; price: string; chg?: number; rows: Row[] };
+export type PriceCard = { k: 'crypto' | 'bourse'; name: string; sym: string; price: string; chg?: number; rows: Row[]; spark?: number[]; sugg: string[] };
 export type WeatherCard = {
   k: 'meteo';
   place: string;
@@ -16,10 +16,12 @@ export type WeatherCard = {
   icon: Icon;
   rows: Row[];
   days: { d: string; min: number; max: number; icon: Icon; p?: number }[];
+  sugg: string[];
 };
-export type Side = { n: string; a: string; s: string | null };
-export type SportCard = { k: 'sport'; league: string; home: Side; away: Side; state: 'pre' | 'live' | 'final'; detail: string };
-export type CardData = PriceCard | WeatherCard | SportCard;
+export type Side = { n: string; a: string; s: string | null; logo?: string };
+export type SportCard = { k: 'sport'; league: string; home: Side; away: Side; state: 'pre' | 'live' | 'final'; detail: string; sugg: string[] };
+export type RankCard = { k: 'classement'; title: string; rows: string[][]; sugg: string[] };
+export type CardData = PriceCard | WeatherCard | SportCard | RankCard;
 
 const str = (v: unknown, n: number) => (typeof v === 'string' ? v.slice(0, n) : '');
 const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
@@ -38,7 +40,19 @@ function side(v: unknown): Side | null {
   const n = str(o.n, 40);
   if (!n) return null;
   const s = typeof o.s === 'string' || typeof o.s === 'number' ? String(o.s).slice(0, 4) : null;
-  return { n, a: str(o.a, 5), s };
+  const logo = typeof o.logo === 'string' && /^https:\/\/a\.espncdn\.com\/[\w\-./]+$/.test(o.logo) ? o.logo.slice(0, 200) : undefined;
+  return { n, a: str(o.a, 5), s, ...(logo ? { logo } : {}) };
+}
+
+function sugg(v: unknown): string[] {
+  if (!Array.isArray(v)) return [];
+  return v.filter((x): x is string => typeof x === 'string' && x.trim().length > 2).map((x) => x.slice(0, 60)).slice(0, 3);
+}
+
+function spark(v: unknown): number[] | undefined {
+  if (!Array.isArray(v) || v.length < 4) return undefined;
+  const out = v.slice(0, 80).filter((x): x is number => typeof x === 'number' && Number.isFinite(x));
+  return out.length >= 4 ? out : undefined;
 }
 
 export function parseCard(raw: string): CardData | null {
@@ -55,7 +69,8 @@ export function parseCard(raw: string): CardData | null {
     const price = str(o.price, 30);
     if (!name || !price) return null;
     const chg = num(o.chg);
-    return { k: o.k, name, sym: str(o.sym, 12), price, ...(chg !== null ? { chg } : {}), rows: rows(o.rows) };
+    const sp = spark(o.spark);
+    return { k: o.k, name, sym: str(o.sym, 12), price, ...(chg !== null ? { chg } : {}), rows: rows(o.rows), ...(sp ? { spark: sp } : {}), sugg: sugg(o.sugg) };
   }
   if (o.k === 'meteo') {
     const temp = num(o.temp);
@@ -71,14 +86,21 @@ export function parseCard(raw: string): CardData | null {
       const p = num(x.p);
       days.push({ d: str(x.d, 5), min: mn, max: mx, icon: icon(x.i), ...(p !== null ? { p } : {}) });
     }
-    return { k: 'meteo', place, temp, desc: str(o.desc, 40), icon: icon(o.i), rows: rows(o.rows), days };
+    return { k: 'meteo', place, temp, desc: str(o.desc, 40), icon: icon(o.i), rows: rows(o.rows), days, sugg: sugg(o.sugg) };
   }
   if (o.k === 'sport') {
     const home = side(o.home);
     const away = side(o.away);
     const state = o.state === 'live' || o.state === 'final' || o.state === 'pre' ? o.state : null;
     if (!home || !away || !state) return null;
-    return { k: 'sport', league: str(o.league, 30), home, away, state, detail: str(o.detail, 60) };
+    return { k: 'sport', league: str(o.league, 30), home, away, state, detail: str(o.detail, 60), sugg: sugg(o.sugg) };
+  }
+  if (o.k === 'classement') {
+    if (!Array.isArray(o.rows)) return null;
+    const rs: string[][] = [];
+    for (const r of o.rows.slice(0, 12)) if (Array.isArray(r)) rs.push(r.slice(0, 4).map((c) => str(c, 40)));
+    if (rs.length === 0) return null;
+    return { k: 'classement', title: str(o.title, 80), rows: rs, sugg: sugg(o.sugg) };
   }
   return null;
 }
