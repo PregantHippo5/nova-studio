@@ -9,7 +9,7 @@ import { followStale, type Draft, type Task } from '@/lib/novaia/tasks';
 
 export type Due = { task: Task; kind: 'due' | 'update' };
 
-const COLS = 'id,title,kind,subject,due_at,done,notify,notified_at,follow_query,follow_every,follow_day,last_result,last_run,created_at';
+const COLS = 'id,title,kind,subject,due_at,done,notify,notified_at,follow_query,follow_every,follow_day,follow_time,follow_watch,last_result,last_run,created_at';
 
 export function useTasks(supabase: SupabaseClient | null, userId: string | null, onAlert: (a: Due) => void) {
   const [tasks, setTasks] = useState<Task[]>([]);
@@ -61,6 +61,8 @@ export function useTasks(supabase: SupabaseClient | null, userId: string | null,
         follow_query: d.follow?.query.slice(0, 200) ?? null,
         follow_every: d.follow?.every ?? null,
         follow_day: d.follow?.day ?? null,
+        follow_time: d.follow?.time ?? null,
+        follow_watch: d.follow?.watch ?? false,
       };
       const { data, error: e } = await supabase.from('novaia_tasks').insert(row).select(COLS).single();
       if (e || !data) {

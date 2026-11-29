@@ -17,6 +17,8 @@ export type Task = {
   follow_query: string | null;
   follow_every: 'daily' | 'weekly' | null;
   follow_day: number | null;
+  follow_time: number | null;
+  follow_watch: boolean;
   last_result: string | null;
   last_run: string | null;
   created_at: string;
@@ -29,7 +31,7 @@ export type Draft = {
   due?: Date;
   hasTime?: boolean;
   notify: boolean;
-  follow?: { query: string; every: 'daily' | 'weekly'; day?: number };
+  follow?: { query: string; every: 'daily' | 'weekly'; day?: number; time?: number; watch?: boolean };
 };
 
 export type Intent = { type: 'add'; draft: Draft } | { type: 'open' } | { type: 'ask'; text: string };
@@ -175,14 +177,22 @@ export function parseIntent(message: string, now: Date = new Date()): Intent | n
   if ((suit || every) && LIVE.test(n) && !/\brappelle/.test(n)) {
     const dayIdx = every ? DAYS.findIndex((d) => (every[2] ?? '').startsWith(d)) : -1;
     const weekly = dayIdx >= 0 || /\bsemaine|week\b/.test(every?.[2] ?? '');
+    const hm = n.match(/\b(?:a |vers )?(\d{1,2}) ?h ?(\d{2})?\b/);
+    const time = hm && Number(hm[1]) < 24 ? Number(hm[1]) * 60 + (hm[2] ? Number(hm[2]) : 0) : undefined;
+    const watch = /\b(change|changement|bouge|evolue|nouveau|dès que|des que)\b/.test(n);
+    const ping = /\b(previens|tiens[- ]moi|notifie|notif|alerte)\b/.test(n);
     const q = msg
+      .replace(/\b(?:[àa] |vers )?\d{1,2} ?h ?\d{0,2}\b/gi, ' ')
+      .replace(/\b(?:et )?(?:(?:d[èe]s que|quand|si) )?(?:[çc]a |il |le r[ée]sultat )?(?:change|bouge|[ée]volue)\b/gi, ' ')
       .replace(/\b(?:suis|suivre|surveille|pr[ée]viens[- ]moi(?: (?:de|du|des|d'))?|tiens[- ]moi (?:au courant|inform[ée])(?: (?:de|du|des|d'))?)\b/gi, ' ')
       .replace(/\b(?:chaque|tous les|toutes les)\b ?(?:jours?|soirs?|matins?|semaines?|dimanches?|lundis?|mardis?|mercredis?|jeudis?|vendredis?|samedis?)?/gi, ' ')
       .replace(/\s+/g, ' ')
+      .trim()
+      .replace(/(?:\s+(?:[àa]|et|de|du|le|la|les))+$/i, '')
       .trim();
     if (q.length < 4) return { type: 'ask', text: 'Que veux-tu que je suive ? Par exemple « suis le score des Vikings chaque dimanche ».' };
     const title = cleanTitle(q);
-    return { type: 'add', draft: { kind: 'suivi', title, notify: false, follow: { query: q, every: weekly ? 'weekly' : 'daily', ...(dayIdx >= 0 ? { day: dayIdx } : {}) } } };
+    return { type: 'add', draft: { kind: 'suivi', title, notify: ping || watch || time !== undefined, follow: { query: q, every: weekly ? 'weekly' : 'daily', ...(dayIdx >= 0 ? { day: dayIdx } : {}), time: time ?? 9 * 60, watch } } };
   }
 
   // --- rappel
@@ -243,6 +253,7 @@ export function confirmText(d: Draft, locale: 'fr' | 'en' = 'fr'): string {
   if (d.kind === 'suivi' && d.follow) {
     const dn = d.follow.day !== undefined ? DAYS[d.follow.day] : '';
     t += d.follow.every === 'weekly' ? ` Je le mets à jour chaque ${dn || 'semaine'}.` : ' Je le mets à jour chaque jour.';
+    if (d.notify && d.follow.time !== undefined) t += ` Notification à ${String(Math.floor(d.follow.time / 60)).padStart(2, '0')}:${String(d.follow.time % 60).padStart(2, '0')}${d.follow.watch ? ' et dès que ça change' : ''}.`;
   } else if (d.notify) t += ' Je te préviendrai.';
   return t + '\n\nTon planning est dans le bouton « Tâches » en haut.';
 }

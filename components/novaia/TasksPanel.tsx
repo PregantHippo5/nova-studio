@@ -30,6 +30,7 @@ const T = {
     refresh: 'Actualiser', updated: 'Mis à jour', never: 'Pas encore mis à jour', del: 'Supprimer', close: 'Fermer', enable: 'Activer les notifications du navigateur',
     enabled: 'Notifications du navigateur activées', denied: 'Notifications bloquées dans ce navigateur', sql: 'La table du planning n’existe pas encore : lance le script 004_taches.sql dans Supabase.',
     pushOn: 'Notifications sur cet appareil : activées, même site fermé.', pushOff: 'Recevoir les rappels sur cet appareil, même quand NovaIA est fermé.', pushEnable: 'Activer', pushDisable: 'Désactiver', pushInstall: 'Sur iPhone : touche Partager puis « Sur l’écran d’accueil », ouvre NovaIA depuis l’icône, puis reviens ici pour activer.', pushDenied: 'Notifications bloquées pour ce site : autorise-les dans les réglages du navigateur.',
+    atTime: 'Prévenir à', watch: 'et dès que ça change',
     fail: 'Pas de réponse du serveur pour ce suivi. Réessaie dans un moment.', err: 'Impossible de lire ou d’écrire le planning pour l’instant.', note: 'Les rappels et les mises à jour apparaissent quand NovaIA est ouvert.',
   },
   en: {
@@ -39,6 +40,7 @@ const T = {
     refresh: 'Refresh', updated: 'Updated', never: 'Not updated yet', del: 'Delete', close: 'Close', enable: 'Enable browser notifications',
     enabled: 'Browser notifications enabled', denied: 'Notifications are blocked in this browser', sql: 'The planner table does not exist yet: run 004_taches.sql in Supabase.',
     pushOn: 'Notifications on this device: enabled, even when the site is closed.', pushOff: 'Get reminders on this device even when NovaIA is closed.', pushEnable: 'Enable', pushDisable: 'Disable', pushInstall: 'On iPhone: tap Share then “Add to Home Screen”, open NovaIA from the icon, then come back here to enable.', pushDenied: 'Notifications are blocked for this site: allow them in the browser settings.',
+    atTime: 'Notify at', watch: 'and when it changes',
     fail: 'No answer from the server for this follow-up. Try again in a moment.', err: 'Cannot read or write the planner right now.', note: 'Reminders and updates show up while NovaIA is open.',
   },
 };
@@ -171,6 +173,26 @@ export default function TasksPanel({ locale, tasks, error, refreshing, failed, p
       {x.kind === 'suivi' && (
         <div className="mt-3 border-t border-line pt-3">
           {x.last_result ? <div className="text-sm"><FormattedReply text={x.last_result} locale={locale} /></div> : <div className="text-xs text-muted">{t.never}</div>}
+          {x.notify && (
+            <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-2 text-xs text-muted">
+              <label className="inline-flex items-center gap-2">
+                {t.atTime}
+                <input
+                  type="time"
+                  value={x.follow_time === null ? '' : `${String(Math.floor(x.follow_time / 60)).padStart(2, '0')}:${String(x.follow_time % 60).padStart(2, '0')}`}
+                  onChange={(e) => {
+                    const [h, m] = e.target.value.split(':').map(Number);
+                    onUpdate(x.id, { follow_time: Number.isFinite(h) ? h * 60 + (m || 0) : null });
+                  }}
+                  className="rounded-lg border border-line bg-paper px-2 py-1 text-ink"
+                />
+              </label>
+              <label className="inline-flex cursor-pointer items-center gap-2">
+                <input type="checkbox" checked={x.follow_watch} onChange={(e) => onUpdate(x.id, { follow_watch: e.target.checked })} className="accent-[var(--accent,#3c5afb)]" />
+                {t.watch}
+              </label>
+            </div>
+          )}
           {failed === x.id && <p className="mt-2 text-xs text-red-600">{t.fail}</p>}
           <div className="mt-2 flex items-center justify-between text-xs text-muted">
             <span>{x.last_run ? `${t.updated} ${ago(x.last_run, fr)}` : ''}</span>
