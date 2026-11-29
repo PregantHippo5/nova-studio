@@ -448,3 +448,41 @@ export async function summarizeChat(messages: ChatMessage[], previous: string): 
     return null;
   }
 }
+
+
+// --------------------------------------------------------------------------- donnée en direct (sans GPU)
+
+/** Demande au Space une carte en direct (météo, cours, score…) fabriquée par son code. null si rien ou si ça échoue. */
+export async function liveCard(question: string): Promise<string | null> {
+  if (!SPACE_URL || !question.trim()) return null;
+  const auth: Record<string, string> = HF_TOKEN ? { Authorization: `Bearer ${HF_TOKEN}` } : {};
+  const signal = AbortSignal.timeout(TIMEOUT_MS);
+  try {
+    const start = await fetch(`${SPACE_URL}/gradio_api/call/live`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...auth },
+      body: JSON.stringify({ data: [question.slice(0, 200)] }),
+      signal,
+      cache: 'no-store',
+    });
+    if (!start.ok) return null;
+    const { event_id } = (await start.json().catch(() => ({}))) as { event_id?: unknown };
+    if (typeof event_id !== 'string') return null;
+    const res = await fetch(`${SPACE_URL}/gradio_api/call/live/${encodeURIComponent(event_id)}`, { headers: auth, signal, cache: 'no-store' });
+    if (!res.ok) return null;
+    const text = await res.text();
+    let event = '';
+    for (const line of text.split('\n')) {
+      if (line.startsWith('event:')) event = line.slice(6).trim();
+      else if (line.startsWith('data:') && event === 'complete') {
+        const arr = JSON.parse(line.slice(5).trim()) as unknown;
+        const out = Array.isArray(arr) && typeof arr[0] === 'string' ? arr[0].trim() : '';
+        return out ? out.slice(0, 6000) : null;
+      }
+    }
+    return null;
+  } catch (err) {
+    console.error(`[novaia] live impossible : ${err instanceof Error ? err.name : String(err)}`);
+    return null;
+  }
+}

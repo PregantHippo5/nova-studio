@@ -20,6 +20,10 @@ import { isPdf, openPdf, type OpenedPdf } from '@/lib/novaia/pdf';
 import { createClient } from '@/lib/supabase/client';
 import { cleanTool, closeFences, toolOf, type ToolName } from '@/lib/novaia/sources';
 import ToolChip from '@/components/novaia/ToolChip';
+import { confirmText, parseIntent, type Intent } from '@/lib/novaia/tasks';
+import TasksPanel from '@/components/novaia/TasksPanel';
+import { useTasks, type Due } from '@/lib/novaia/useTasks';
+
 import VoiceOverlay, { type VoiceSub } from '@/components/novaia/VoiceOverlay';
 import SourceChip from '@/components/novaia/SourceChip';
 import { dictationSupported, ttsSupported, startDictation, speak, stopSpeaking, plainForSpeech } from '@/lib/novaia/voice';
@@ -178,6 +182,26 @@ export default function NovaiaChat({ locale, copy }: { locale: Locale; copy: Nov
       return null; // pas de connexion possible : NovaIA marche quand même, sans compte
     }
   }, []);
+
+  // planning (tâches, rappels, devoirs, suivis) : voir lib/novaia/useTasks.ts
+  const [tasksOpen, setTasksOpen] = useState(false);
+  const [toasts, setToasts] = useState<{ id: number; title: string; text: string }[]>([]);
+  const onTaskAlert = useCallback((a: Due) => {
+    const fr = locale !== 'en';
+    const title = a.kind === 'due' ? (fr ? 'Rappel' : 'Reminder') : fr ? 'Suivi mis à jour' : 'Follow-up updated';
+    const text = a.task.title;
+    const tid = Date.now() + Math.random();
+    setToasts((prev) => [...prev.slice(-3), { id: tid, title, text }]);
+    window.setTimeout(() => setToasts((prev) => prev.filter((x) => x.id !== tid)), 15_000);
+    try {
+      if (typeof Notification !== 'undefined' && Notification.permission === 'granted') new Notification(`NovaIA · ${title}`, { body: text, icon: '/icons/icon-192.png' });
+    } catch {
+      /* notification non disponible : le message dans la page suffit */
+    }
+  }, [locale]);
+  const tk = useTasks(supabase, userId, onTaskAlert);
+  const tasksBadge = tk.tasks.filter((t) => !t.done && t.kind !== 'suivi' && t.due_at && new Date(t.due_at).getTime() < Date.now() + 86_400_000).length;
+  const intentRef = useRef<(convId: string, i: Intent) => void>(() => undefined);
 
   const [pdf, setPdf] = useState<{ doc: OpenedPdf; page: number; busy: boolean } | null>(null);
   const [facts, setFacts] = useState<{ id: number; content: string }[]>([]);
@@ -746,13 +770,34 @@ export default function NovaiaChat({ locale, copy }: { locale: Locale; copy: Nov
         setDocsByConv((prev) => ({ ...prev, [id]: { ...(prev[id] ?? {}), [msgId]: entry } }));
         void putDoc(id, msgId, entry);
       }
+      const intent = !eff ? parseIntent(content) : null;
       setAttachment(null);
       closePdf();
       setAttachError(null);
+      if (intent) {
+        intentRef.current(convId, intent); // planning : traité par le code, sans GPU
+        return;
+      }
       void ask(convId, history, image);
     },
     [activeId, convs, loading, ask, attachment, imageByConv, copy.imageDefaultQuestion, copy.imageAttached, consent, userId, pdf, pc.pdfPage]
   );
+  intentRef.current = (convId, i) => {
+    const reply = (text: string) =>
+      setConvs((prev) =>
+        prev.map((c) => (c.id === convId ? { ...c, updatedAt: Date.now(), messages: [...c.messages, { id: nextMessageId(c), role: 'assistant' as const, content: text }].slice(-MAX_MESSAGES) } : c))
+      );
+    const fr = locale !== 'en';
+    if (i.type === 'open') {
+      setTasksOpen(true);
+      reply(fr ? 'Voici ton planning.' : 'Here is your planner.');
+    } else if (i.type === 'ask') reply(i.text);
+    else if (!userId) reply(fr ? 'Connecte-toi pour avoir ton planning : tes tâches et rappels sont enregistrés sur ton compte.' : 'Sign in to use your planner: tasks and reminders are saved to your account.');
+    else
+      void tk.add(i.draft).then((t) =>
+        reply(t ? confirmText(i.draft, fr ? 'fr' : 'en') : fr ? 'Je n’ai pas pu enregistrer ça pour l’instant. Réessaie dans un moment.' : 'I could not save that right now. Try again in a moment.')
+      );
+  };
   sendRef.current = send;
   activeIdRef.current = activeId;
 
@@ -1251,6 +1296,16 @@ export default function NovaiaChat({ locale, copy }: { locale: Locale; copy: Nov
               {Object.values(docsByConv[active.id] ?? {}).filter((d) => d.fresh).length > 0 && (
                 <span className="text-[0.72rem] font-bold text-accent">{Object.values(docsByConv[active.id] ?? {}).filter((d) => d.fresh).length}</span>
               )}
+            </button>
+          )}
+          {userId && (
+            <button
+              type="button"
+              onClick={() => setTasksOpen(true)}
+              className="nv-glass h-11 shrink-0 rounded-full px-4 text-[0.8rem] font-semibold text-ink/80 transition-colors hover:text-ink md:h-auto md:py-1.5"
+            >
+              {locale === 'en' ? 'Tasks' : 'Tâches'}
+              {tasksBadge > 0 && <span className="ml-1.5 text-[0.72rem] font-bold text-accent">{tasksBadge}</span>}
             </button>
           )}
           <button
@@ -1838,6 +1893,32 @@ export default function NovaiaChat({ locale, copy }: { locale: Locale; copy: Nov
           <button type="button" onClick={() => setViewer(null)} aria-label={pc.close} className="absolute right-4 top-4 rounded-full bg-paper px-3 py-1 text-[0.8rem] text-ink">
             {pc.close}
           </button>
+        </div>
+      )}
+      {tasksOpen && (
+        <TasksPanel
+          locale={locale === 'en' ? 'en' : 'fr'}
+          tasks={tk.tasks}
+          error={tk.error}
+          refreshing={tk.refreshing}
+          onAdd={tk.add}
+          onUpdate={(id, p) => void tk.update(id, p)}
+          onRemove={(id) => void tk.remove(id)}
+          onRefresh={(t) => void tk.refresh(t, false)}
+          onClose={() => setTasksOpen(false)}
+        />
+      )}
+      {toasts.length > 0 && (
+        <div className="pointer-events-none fixed bottom-24 right-4 z-[95] flex w-[min(92vw,22rem)] flex-col gap-2">
+          {toasts.map((x) => (
+            <div key={x.id} className="pointer-events-auto flex items-start gap-3 rounded-2xl border border-line bg-paper px-4 py-3 shadow-xl">
+              <button type="button" className="min-w-0 flex-1 text-left" onClick={() => { setTasksOpen(true); setToasts((p) => p.filter((y) => y.id !== x.id)); }}>
+                <div className="text-xs font-semibold uppercase tracking-widest text-accent">{x.title}</div>
+                <div className="mt-0.5 break-words text-sm text-ink">{x.text}</div>
+              </button>
+              <button type="button" aria-label="Fermer" onClick={() => setToasts((p) => p.filter((y) => y.id !== x.id))} className="text-muted hover:text-ink">×</button>
+            </div>
+          ))}
         </div>
       )}
       {prefsOpen && (
