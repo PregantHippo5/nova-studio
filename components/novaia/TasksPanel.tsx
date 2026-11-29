@@ -10,6 +10,7 @@ type Props = {
   tasks: Task[];
   error: string | null;
   refreshing: string | null;
+  failed?: string | null;
   onAdd: (d: Draft) => Promise<unknown>;
   onUpdate: (id: string, p: Partial<Task>) => void;
   onRemove: (id: string) => void;
@@ -24,7 +25,7 @@ const T = {
     kinds: { todo: 'Tâche', rappel: 'Rappel', devoir: 'Devoir', suivi: 'Suivi' } as Record<Kind, string>, notifOn: 'Prévenir : oui', notifOff: 'Prévenir : non',
     refresh: 'Actualiser', updated: 'Mis à jour', never: 'Pas encore mis à jour', del: 'Supprimer', close: 'Fermer', enable: 'Activer les notifications du navigateur',
     enabled: 'Notifications du navigateur activées', denied: 'Notifications bloquées dans ce navigateur', sql: 'La table du planning n’existe pas encore : lance le script 004_taches.sql dans Supabase.',
-    err: 'Impossible de lire ou d’écrire le planning pour l’instant.', note: 'Les rappels et les mises à jour apparaissent quand NovaIA est ouvert.',
+    fail: 'Pas de réponse du serveur pour ce suivi. Réessaie dans un moment.', err: 'Impossible de lire ou d’écrire le planning pour l’instant.', note: 'Les rappels et les mises à jour apparaissent quand NovaIA est ouvert.',
   },
   en: {
     title: 'My planner', empty: 'Nothing planned yet. Type “remind me tomorrow at 6pm to…” in the chat, or add one here.',
@@ -32,7 +33,7 @@ const T = {
     kinds: { todo: 'Task', rappel: 'Reminder', devoir: 'Homework', suivi: 'Follow-up' } as Record<Kind, string>, notifOn: 'Notify: on', notifOff: 'Notify: off',
     refresh: 'Refresh', updated: 'Updated', never: 'Not updated yet', del: 'Delete', close: 'Close', enable: 'Enable browser notifications',
     enabled: 'Browser notifications enabled', denied: 'Notifications are blocked in this browser', sql: 'The planner table does not exist yet: run 004_taches.sql in Supabase.',
-    err: 'Cannot read or write the planner right now.', note: 'Reminders and updates show up while NovaIA is open.',
+    fail: 'No answer from the server for this follow-up. Try again in a moment.', err: 'Cannot read or write the planner right now.', note: 'Reminders and updates show up while NovaIA is open.',
   },
 };
 
@@ -58,7 +59,7 @@ function Bell({ on }: { on: boolean }) {
   );
 }
 
-export default function TasksPanel({ locale, tasks, error, refreshing, onAdd, onUpdate, onRemove, onRefresh, onClose }: Props) {
+export default function TasksPanel({ locale, tasks, error, refreshing, failed, onAdd, onUpdate, onRemove, onRefresh, onClose }: Props) {
   const fr = locale === 'fr';
   const t = T[locale];
   const [title, setTitle] = useState('');
@@ -164,6 +165,7 @@ export default function TasksPanel({ locale, tasks, error, refreshing, onAdd, on
       {x.kind === 'suivi' && (
         <div className="mt-3 border-t border-line pt-3">
           {x.last_result ? <div className="text-sm"><FormattedReply text={x.last_result} locale={locale} /></div> : <div className="text-xs text-muted">{t.never}</div>}
+          {failed === x.id && <p className="mt-2 text-xs text-red-600">{t.fail}</p>}
           <div className="mt-2 flex items-center justify-between text-xs text-muted">
             <span>{x.last_run ? `${t.updated} ${ago(x.last_run, fr)}` : ''}</span>
             <button type="button" onClick={() => onRefresh(x)} disabled={refreshing === x.id} className="rounded-full border border-line px-3 py-1 font-medium text-ink transition hover:bg-accent-soft disabled:opacity-50">

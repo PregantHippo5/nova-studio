@@ -1901,6 +1901,7 @@ export default function NovaiaChat({ locale, copy }: { locale: Locale; copy: Nov
           tasks={tk.tasks}
           error={tk.error}
           refreshing={tk.refreshing}
+          failed={tk.failed}
           onAdd={tk.add}
           onUpdate={(id, p) => void tk.update(id, p)}
           onRemove={(id) => void tk.remove(id)}

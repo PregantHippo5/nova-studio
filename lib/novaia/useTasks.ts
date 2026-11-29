@@ -16,6 +16,7 @@ export function useTasks(supabase: SupabaseClient | null, userId: string | null,
   const [ready, setReady] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState<string | null>(null);
+  const [failed, setFailed] = useState<string | null>(null);
   const alertRef = useRef(onAlert);
   alertRef.current = onAlert;
   const tasksRef = useRef<Task[]>([]);
@@ -94,6 +95,7 @@ export function useTasks(supabase: SupabaseClient | null, userId: string | null,
       if (!t.follow_query || busy.current.has(t.id)) return;
       busy.current.add(t.id);
       setRefreshing(t.id);
+      setFailed((x) => (x === t.id ? null : x));
       try {
         const r = await fetch('/api/novaia/live', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ q: t.follow_query }) });
         const j = (await r.json().catch(() => ({}))) as { text?: string | null };
@@ -102,9 +104,9 @@ export function useTasks(supabase: SupabaseClient | null, userId: string | null,
           const changed = t.last_result !== null && j.text !== t.last_result;
           await update(t.id, { last_result: j.text.slice(0, 6000), last_run: stamp });
           if (t.notify && silent && changed) alertRef.current({ task: { ...t, last_result: j.text }, kind: 'update' });
-        }
+        } else setFailed(t.id);
       } catch {
-        /* réseau : on réessaiera à la prochaine ouverture */
+        setFailed(t.id); /* réseau : on réessaiera à la prochaine ouverture */
       } finally {
         busy.current.delete(t.id);
         setRefreshing((x) => (x === t.id ? null : x));
@@ -154,5 +156,5 @@ export function useTasks(supabase: SupabaseClient | null, userId: string | null,
     };
   }, [ready, update, refresh]);
 
-  return { tasks, ready, error, add, update, remove, refresh, refreshing };
+  return { tasks, ready, error, add, update, remove, refresh, refreshing, failed };
 }
