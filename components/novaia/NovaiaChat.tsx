@@ -21,6 +21,7 @@ import { createClient } from '@/lib/supabase/client';
 import { cleanTool, closeFences, toolOf, type ToolName } from '@/lib/novaia/sources';
 import ToolChip from '@/components/novaia/ToolChip';
 import { confirmText, parseIntent, type Intent } from '@/lib/novaia/tasks';
+import { parsePlotIntent, type PlotIntent } from '@/lib/novaia/plot';
 import ConfirmDialog from '@/components/novaia/ConfirmDialog';
 import { disablePush, enablePush, pushState, registerSw, type PushState } from '@/lib/novaia/push';
 import TasksPanel from '@/components/novaia/TasksPanel';
@@ -229,7 +230,7 @@ export default function NovaiaChat({ locale, copy }: { locale: Locale; copy: Nov
     []
   );
   const tasksBadge = tk.tasks.filter((t) => !t.done).length;
-  const intentRef = useRef<(convId: string, i: Intent) => void>(() => undefined);
+  const intentRef = useRef<(convId: string, i: Intent | PlotIntent) => void>(() => undefined);
 
   const [pdf, setPdf] = useState<{ doc: OpenedPdf; page: number; busy: boolean } | null>(null);
   const [facts, setFacts] = useState<{ id: number; content: string }[]>([]);
@@ -798,7 +799,7 @@ export default function NovaiaChat({ locale, copy }: { locale: Locale; copy: Nov
         setDocsByConv((prev) => ({ ...prev, [id]: { ...(prev[id] ?? {}), [msgId]: entry } }));
         void putDoc(id, msgId, entry);
       }
-      const intent = !eff ? parseIntent(content) : null;
+      const intent = !eff ? (parseIntent(content) ?? parsePlotIntent(content)) : null;
       setAttachment(null);
       closePdf();
       setAttachError(null);
@@ -816,7 +817,9 @@ export default function NovaiaChat({ locale, copy }: { locale: Locale; copy: Nov
         prev.map((c) => (c.id === convId ? { ...c, updatedAt: Date.now(), messages: [...c.messages, { id: nextMessageId(c), role: 'assistant' as const, content: text }].slice(-MAX_MESSAGES) } : c))
       );
     const fr = locale !== 'en';
-    if (i.type === 'open') {
+    if (i.type === 'plot') reply(i.text + '\n\n' + i.block);
+    else if (i.type === 'plotError') reply(i.text);
+    else if (i.type === 'open') {
       setTasksOpen(true);
       reply(fr ? 'Voici ton planning.' : 'Here is your planner.');
     } else if (i.type === 'ask') reply(i.text);
