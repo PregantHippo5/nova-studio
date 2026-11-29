@@ -4,7 +4,6 @@
 // rappel arrivé à échéance (notify = oui, pas fait, pas déjà notifié), puis le marque comme notifié.
 // Sans secret valide : 401. Clés VAPID et service_role uniquement côté serveur (jamais NEXT_PUBLIC_ pour les privées).
 import { timingSafeEqual } from 'crypto';
-import webpush from 'web-push';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -27,6 +26,9 @@ export async function POST(request: Request) {
   const pub = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY;
   const priv = process.env.VAPID_PRIVATE_KEY;
   if (!pub || !priv || !process.env.SUPABASE_SERVICE_ROLE_KEY) return Response.json({ error: 'configuration incomplète' }, { status: 500 });
+  // web-push est un module CommonJS : selon le bundler, l'export est « default » ou le module lui-même
+  const mod = (await import('web-push')) as unknown as { default?: typeof import('web-push') } & typeof import('web-push');
+  const webpush = mod.default ?? mod;
   webpush.setVapidDetails('https://nova-studio.dev', pub, priv);
 
   const { supabaseAdmin } = (await import('@/lib/supabaseAdmin')) as unknown as {
