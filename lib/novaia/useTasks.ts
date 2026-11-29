@@ -126,9 +126,32 @@ export function useTasks(supabase: SupabaseClient | null, userId: string | null,
       }
       for (const t of tasksRef.current) if (followStale(t, now)) void refresh(t, true);
     };
-    tick();
-    const id = window.setInterval(tick, 60_000);
-    return () => window.clearInterval(id);
+    let precise = 0;
+    // minuteur exact pour la prochaine échéance (dans les 24 h) : le rappel part à l'heure, pas jusqu'à 60 s après
+    const plan = () => {
+      window.clearTimeout(precise);
+      const now = Date.now();
+      let next = Infinity;
+      for (const t of tasksRef.current) {
+        if (!t.done && t.notify && t.due_at && !t.notified_at && t.kind !== 'suivi') {
+          const at = new Date(t.due_at).getTime();
+          if (at > now && at < next) next = at;
+        }
+      }
+      if (next - now < 86_400_000) precise = window.setTimeout(() => { tick(); plan(); }, Math.max(200, next - now + 300));
+    };
+    const all = () => { tick(); plan(); };
+    all();
+    const id = window.setInterval(all, 30_000);
+    const wake = () => { if (!document.hidden) all(); };
+    document.addEventListener('visibilitychange', wake);
+    window.addEventListener('focus', wake);
+    return () => {
+      window.clearInterval(id);
+      window.clearTimeout(precise);
+      document.removeEventListener('visibilitychange', wake);
+      window.removeEventListener('focus', wake);
+    };
   }, [ready, update, refresh]);
 
   return { tasks, ready, error, add, update, remove, refresh, refreshing };
