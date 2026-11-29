@@ -2,6 +2,8 @@ import { splitBlocks, splitInline, splitText, type Inline } from '@/lib/novaia/f
 import CodeBlock from '@/components/novaia/CodeBlock';
 import Chart from '@/components/novaia/Chart';
 import Plot from '@/components/novaia/Plot';
+import Circuit from '@/components/novaia/Circuit';
+import { parseCircuit } from '@/lib/novaia/circuit';
 import { parsePlot } from '@/lib/novaia/plot';
 import Math from '@/components/novaia/Math';
 import LiveCard from '@/components/novaia/LiveCard';
@@ -67,6 +69,8 @@ export default function FormattedReply({
       {blocks.map((b, i) => {
         const chart = b.type === 'code' && b.lang === 'nova-chart' ? parseChart(b.text) : null;
         if (chart) return <Chart key={i} data={chart} />;
+        const circ = b.type === 'code' && b.lang === 'nova-circuit' ? parseCircuit(b.text) : null;
+        if (circ) return <Circuit key={i} spec={circ} locale={locale} />;
         const plot = b.type === 'code' && b.lang === 'nova-plot' ? parsePlot(b.text) : null;
         if (plot) return <Plot key={i} spec={plot} locale={locale} />;
         const card = b.type === 'code' && b.lang === 'nova-card' ? parseCard(b.text) : null;
