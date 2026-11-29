@@ -21,6 +21,8 @@ import { createClient } from '@/lib/supabase/client';
 import { cleanTool, closeFences, toolOf, type ToolName } from '@/lib/novaia/sources';
 import ToolChip from '@/components/novaia/ToolChip';
 import { confirmText, parseIntent, type Intent } from '@/lib/novaia/tasks';
+import ConfirmDialog from '@/components/novaia/ConfirmDialog';
+import { disablePush, enablePush, pushState, registerSw, type PushState } from '@/lib/novaia/push';
 import TasksPanel from '@/components/novaia/TasksPanel';
 import { useTasks, type Due } from '@/lib/novaia/useTasks';
 
@@ -200,6 +202,32 @@ export default function NovaiaChat({ locale, copy }: { locale: Locale; copy: Nov
     }
   }, [locale]);
   const tk = useTasks(supabase, userId, onTaskAlert);
+  const [push, setPush] = useState<PushState | null>(null);
+  const [pushBusy, setPushBusy] = useState(false);
+  useEffect(() => {
+    if (!userId) return;
+    void registerSw().then(() => pushState().then(setPush));
+  }, [userId]);
+  const togglePush = async (on: boolean) => {
+    if (!supabase || !userId) return;
+    setPushBusy(true);
+    try {
+      setPush(on ? await enablePush(supabase, userId) : await disablePush(supabase));
+    } catch {
+      setPush(await pushState());
+    } finally {
+      setPushBusy(false);
+    }
+  };
+  // confirmation dans le style du site (remplace window.confirm)
+  const [confirmAsk, setConfirmAsk] = useState<{ message: string; resolve: (ok: boolean) => void } | null>(null);
+  const askConfirm = useCallback(
+    (message: string) =>
+      new Promise<boolean>((resolve) => {
+        setConfirmAsk({ message, resolve });
+      }),
+    []
+  );
   const tasksBadge = tk.tasks.filter((t) => !t.done).length;
   const intentRef = useRef<(convId: string, i: Intent) => void>(() => undefined);
 
@@ -302,7 +330,7 @@ export default function NovaiaChat({ locale, copy }: { locale: Locale; copy: Nov
   const changeSync = async (v: boolean) => {
     if (!supabase || !userId) return;
     if (!v) {
-      if (!window.confirm(pc.syncDisableConfirm)) return;
+      if (!(await askConfirm(pc.syncDisableConfirm))) return;
       setSyncOn(false);
       pushedRef.current = new Map();
       await supabase.from('novaia_profiles').upsert({ user_id: userId, sync_conversations: false, updated_at: new Date().toISOString() }, { onConflict: 'user_id' });
@@ -338,7 +366,7 @@ export default function NovaiaChat({ locale, copy }: { locale: Locale; copy: Nov
   };
 
   const forgetAll = async () => {
-    if (!supabase || !userId || !window.confirm(pc.forgetConfirm)) return;
+    if (!supabase || !userId || !(await askConfirm(pc.forgetConfirm))) return;
     const a = await supabase.from('novaia_memories').delete().eq('user_id', userId);
     const b = await supabase.from('novaia_profiles').upsert({ user_id: userId, memory_consent: false, style: {}, updated_at: new Date().toISOString() }, { onConflict: 'user_id' });
     setPrefsError(!!(a.error || b.error));
@@ -1078,9 +1106,9 @@ export default function NovaiaChat({ locale, copy }: { locale: Locale; copy: Nov
     setConvs((prev) => prev.map((c) => (c.id === id ? { ...c, title, renamed: true } : c)));
   };
 
-  const removeConv = (c: Conversation) => {
+  const removeConv = async (c: Conversation) => {
     if (loadingId === c.id) return;
-    if (!window.confirm(copy.removeConfirm)) return;
+    if (!(await askConfirm(copy.removeConfirm))) return;
     setConvs((prev) => prev.filter((x) => x.id !== c.id));
     void deleteConvDocs(c.id);
     if (syncOn && supabase && userId) void pushDeletion(supabase, userId, c.id);
@@ -1092,9 +1120,9 @@ export default function NovaiaChat({ locale, copy }: { locale: Locale; copy: Nov
     if (activeId === c.id) setActiveId(null);
   };
 
-  const clearAll = () => {
+  const clearAll = async () => {
     if (loading || convs.length === 0) return;
-    if (!window.confirm(copy.clearAllConfirm)) return;
+    if (!(await askConfirm(copy.clearAllConfirm))) return;
     setConvs([]);
     setActiveId(null);
     setDocsByConv({});
@@ -1902,11 +1930,25 @@ export default function NovaiaChat({ locale, copy }: { locale: Locale; copy: Nov
           error={tk.error}
           refreshing={tk.refreshing}
           failed={tk.failed}
+          push={push}
+          pushBusy={pushBusy}
+          onPush={(on) => void togglePush(on)}
           onAdd={tk.add}
           onUpdate={(id, p) => void tk.update(id, p)}
           onRemove={(id) => void tk.remove(id)}
           onRefresh={(t) => void tk.refresh(t, false)}
           onClose={() => setTasksOpen(false)}
+        />
+      )}
+      {confirmAsk && (
+        <ConfirmDialog
+          message={confirmAsk.message}
+          confirmLabel={locale === 'en' ? 'Confirm' : 'Confirmer'}
+          cancelLabel={locale === 'en' ? 'Cancel' : 'Annuler'}
+          onResult={(ok) => {
+            confirmAsk.resolve(ok);
+            setConfirmAsk(null);
+          }}
         />
       )}
       {toasts.length > 0 && (

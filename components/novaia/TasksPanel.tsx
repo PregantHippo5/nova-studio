@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import FormattedReply from '@/components/novaia/FormattedReply';
 import { fmtDue, type Draft, type Kind, type Task } from '@/lib/novaia/tasks';
+import type { PushState } from '@/lib/novaia/push';
 
 type Props = {
   locale: 'fr' | 'en';
@@ -11,6 +12,9 @@ type Props = {
   error: string | null;
   refreshing: string | null;
   failed?: string | null;
+  push?: PushState | null;
+  pushBusy?: boolean;
+  onPush?: (on: boolean) => void;
   onAdd: (d: Draft) => Promise<unknown>;
   onUpdate: (id: string, p: Partial<Task>) => void;
   onRemove: (id: string) => void;
@@ -25,6 +29,7 @@ const T = {
     kinds: { todo: 'Tâche', rappel: 'Rappel', devoir: 'Devoir', suivi: 'Suivi' } as Record<Kind, string>, notifOn: 'Prévenir : oui', notifOff: 'Prévenir : non',
     refresh: 'Actualiser', updated: 'Mis à jour', never: 'Pas encore mis à jour', del: 'Supprimer', close: 'Fermer', enable: 'Activer les notifications du navigateur',
     enabled: 'Notifications du navigateur activées', denied: 'Notifications bloquées dans ce navigateur', sql: 'La table du planning n’existe pas encore : lance le script 004_taches.sql dans Supabase.',
+    pushOn: 'Notifications sur cet appareil : activées, même site fermé.', pushOff: 'Recevoir les rappels sur cet appareil, même quand NovaIA est fermé.', pushEnable: 'Activer', pushDisable: 'Désactiver', pushInstall: 'Sur iPhone : touche Partager puis « Sur l’écran d’accueil », ouvre NovaIA depuis l’icône, puis reviens ici pour activer.', pushDenied: 'Notifications bloquées pour ce site : autorise-les dans les réglages du navigateur.',
     fail: 'Pas de réponse du serveur pour ce suivi. Réessaie dans un moment.', err: 'Impossible de lire ou d’écrire le planning pour l’instant.', note: 'Les rappels et les mises à jour apparaissent quand NovaIA est ouvert.',
   },
   en: {
@@ -33,6 +38,7 @@ const T = {
     kinds: { todo: 'Task', rappel: 'Reminder', devoir: 'Homework', suivi: 'Follow-up' } as Record<Kind, string>, notifOn: 'Notify: on', notifOff: 'Notify: off',
     refresh: 'Refresh', updated: 'Updated', never: 'Not updated yet', del: 'Delete', close: 'Close', enable: 'Enable browser notifications',
     enabled: 'Browser notifications enabled', denied: 'Notifications are blocked in this browser', sql: 'The planner table does not exist yet: run 004_taches.sql in Supabase.',
+    pushOn: 'Notifications on this device: enabled, even when the site is closed.', pushOff: 'Get reminders on this device even when NovaIA is closed.', pushEnable: 'Enable', pushDisable: 'Disable', pushInstall: 'On iPhone: tap Share then “Add to Home Screen”, open NovaIA from the icon, then come back here to enable.', pushDenied: 'Notifications are blocked for this site: allow them in the browser settings.',
     fail: 'No answer from the server for this follow-up. Try again in a moment.', err: 'Cannot read or write the planner right now.', note: 'Reminders and updates show up while NovaIA is open.',
   },
 };
@@ -59,7 +65,7 @@ function Bell({ on }: { on: boolean }) {
   );
 }
 
-export default function TasksPanel({ locale, tasks, error, refreshing, failed, onAdd, onUpdate, onRemove, onRefresh, onClose }: Props) {
+export default function TasksPanel({ locale, tasks, error, refreshing, failed, push, pushBusy, onPush, onAdd, onUpdate, onRemove, onRefresh, onClose }: Props) {
   const fr = locale === 'fr';
   const t = T[locale];
   const [title, setTitle] = useState('');
@@ -234,6 +240,17 @@ export default function TasksPanel({ locale, tasks, error, refreshing, failed, o
               {perm === 'default' && (
                 <button type="button" onClick={() => void askPerm()} className="shrink-0 rounded-full border border-line px-3 py-1 font-medium text-ink transition hover:bg-accent-soft">
                   {t.enable}
+                </button>
+              )}
+            </div>
+          )}
+
+          {push && push !== 'unsupported' && push !== 'no-key' && (
+            <div className="mt-3 flex items-center justify-between gap-3 rounded-2xl border border-line px-4 py-3 text-xs text-muted">
+              <span className="leading-relaxed">{push === 'on' ? t.pushOn : push === 'off' ? t.pushOff : push === 'denied' ? t.pushDenied : t.pushInstall}</span>
+              {(push === 'on' || push === 'off') && onPush && (
+                <button type="button" disabled={pushBusy} onClick={() => onPush(push !== 'on')} className="shrink-0 rounded-full bg-ink px-3.5 py-1.5 font-semibold text-paper transition disabled:opacity-50">
+                  {push === 'on' ? t.pushDisable : t.pushEnable}
                 </button>
               )}
             </div>
