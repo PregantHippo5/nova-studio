@@ -153,12 +153,13 @@ export default function Circuit({ spec, locale = 'fr' }: { spec: CircuitSpec; lo
   const key = () => `k${n++}`;
 
   // --- source (verticale, + en haut : on tourne de -90°)
-  wire(`M${xs} ${TOP}V${yb}`, key());
+  if (spec.src) {
+    wire(`M${xs} ${TOP}V${ym - 32}M${xs} ${ym + 32}V${yb}`, key());
+  } else wire(`M${xs} ${TOP}V${yb}`, key());
   if (spec.src) {
     const s: Src = spec.src;
     body.push(
       <g key={key()} transform={`translate(${xs} ${ym}) rotate(-90)`}>
-        <rect x="-33" y="-24" width="66" height="48" fill="var(--paper, #fff)" stroke="none" />
         <Symbol k={s.k} src />
       </g>
     );
@@ -189,7 +190,6 @@ export default function Circuit({ spec, locale = 'fr' }: { spec: CircuitSpec; lo
   const horiz = (e: El, cx: number) => {
     body.push(
       <g key={key()} transform={`translate(${cx} ${TOP})`}>
-        <rect x="-31" y="-20" width="62" height="40" fill="var(--paper, #fff)" stroke="none" />
         <Symbol k={e.k} />
       </g>
     );
@@ -210,7 +210,6 @@ export default function Circuit({ spec, locale = 'fr' }: { spec: CircuitSpec; lo
   const vert = (e: El, cx: number, cy: number) => {
     body.push(
       <g key={key()} transform={`translate(${cx} ${cy}) rotate(90)`}>
-        <rect x="-31" y="-20" width="62" height="40" fill="var(--paper, #fff)" stroke="none" />
         <Symbol k={e.k} />
       </g>
     );
@@ -245,8 +244,16 @@ export default function Circuit({ spec, locale = 'fr' }: { spec: CircuitSpec; lo
       it.p.forEach((chain, b) => {
         const bx = x + b * SP;
         const cnt = chain.length;
-        wire(`M${bx} ${TOP}V${yb}`, key());
-        chain.forEach((e, j) => vert(e, bx, TOP + (H * (j + 1)) / (cnt + 1)));
+        const cys = chain.map((_, j) => TOP + (H * (j + 1)) / (cnt + 1));
+        let d = '';
+        let y0 = TOP;
+        cys.forEach((cy) => {
+          d += `M${bx} ${y0}V${cy - EL / 2}`;
+          y0 = cy + EL / 2;
+        });
+        d += `M${bx} ${y0}V${yb}`;
+        wire(d, key());
+        chain.forEach((e, j) => vert(e, bx, cys[j]));
         if (nb > 1 || hasNext(idx) || spec.out) {
           dot(bx, TOP, key());
           dot(bx, yb, key());
@@ -263,10 +270,10 @@ export default function Circuit({ spec, locale = 'fr' }: { spec: CircuitSpec; lo
   let xr = x;
   if (spec.out) {
     const xo = x + 40;
-    wire(`M${x} ${TOP}H${xo}`, key());
-    wire(`M${xs} ${yb}H${xo}`, key());
-    body.push(<circle key={key()} cx={xo} cy={TOP} r="4.5" fill="var(--paper, #fff)" stroke="currentColor" strokeWidth="2" />);
-    body.push(<circle key={key()} cx={xo} cy={yb} r="4.5" fill="var(--paper, #fff)" stroke="currentColor" strokeWidth="2" />);
+    wire(`M${x} ${TOP}H${xo - 4.5}`, key());
+    wire(`M${xs} ${yb}H${xo - 4.5}`, key());
+    body.push(<circle key={key()} cx={xo} cy={TOP} r="4.5" fill="none" stroke="currentColor" strokeWidth="2" />);
+    body.push(<circle key={key()} cx={xo} cy={yb} r="4.5" fill="none" stroke="currentColor" strokeWidth="2" />);
     if (spec.out.u) {
       body.push(<Arrow key={key()} x1={xo + 24} y1={yb - 8} x2={xo + 24} y2={TOP + 8} id={mk} />);
       body.push(<Txt key={key()} x={xo + 32} y={ym + 5} a="start" text={spec.out.u} />);
@@ -306,7 +313,6 @@ export default function Circuit({ spec, locale = 'fr' }: { spec: CircuitSpec; lo
     const clone = el.cloneNode(true) as SVGSVGElement;
     clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
     clone.style.color = '#111';
-    clone.querySelectorAll('[fill="var(--paper, #fff)"]').forEach((n) => n.setAttribute('fill', '#fff'));
     const bg = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
     bg.setAttribute('width', '100%');
     bg.setAttribute('height', '100%');
