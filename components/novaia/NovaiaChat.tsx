@@ -200,7 +200,7 @@ export default function NovaiaChat({ locale, copy }: { locale: Locale; copy: Nov
     }
   }, [locale]);
   const tk = useTasks(supabase, userId, onTaskAlert);
-  const tasksBadge = tk.tasks.filter((t) => !t.done && t.kind !== 'suivi' && t.due_at && new Date(t.due_at).getTime() < Date.now() + 86_400_000).length;
+  const tasksBadge = tk.tasks.filter((t) => !t.done).length;
   const intentRef = useRef<(convId: string, i: Intent) => void>(() => undefined);
 
   const [pdf, setPdf] = useState<{ doc: OpenedPdf; page: number; busy: boolean } | null>(null);

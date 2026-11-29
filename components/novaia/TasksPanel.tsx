@@ -187,7 +187,7 @@ export default function TasksPanel({ locale, tasks, error, refreshing, onAdd, on
 
   const total = tasks.length;
   const ui = (
-    <div className="fixed inset-0 z-[90] flex justify-end bg-black/40 backdrop-blur-sm" onClick={onClose} role="dialog" aria-modal="true" aria-label={t.title}>
+    <div className="fixed inset-0 z-[120] flex justify-end bg-black/40 backdrop-blur-sm" onClick={onClose} role="dialog" aria-modal="true" aria-label={t.title}>
       <aside className="flex h-full w-full max-w-md flex-col bg-paper shadow-2xl" onClick={(e) => e.stopPropagation()}>
         <header className="flex items-center justify-between border-b border-line px-5 py-4">
           <h2 className="font-display text-xl font-extrabold tracking-tight text-ink">{t.title}</h2>
