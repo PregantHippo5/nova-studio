@@ -1223,12 +1223,28 @@ def main():
         print("DRY-RUN OK")
         return
 
-    if os.environ.get("HF_TOKEN") is None and cfg.get("hf_token"):
-        os.environ["HF_TOKEN"] = cfg["hf_token"]
     if cfg.get("hf_token"):
-        from huggingface_hub import login
-        login(token=cfg["hf_token"], add_to_git_credential=False)
-        print("Authentification Hugging Face OK.")
+        tk = str(cfg["hf_token"]).strip().strip("\"'").strip()
+        # diagnostic SANS afficher le token : longueur, prefixe, caracteres genants
+        print(f"[HF] token recu : {len(tk)} caracteres, commence par 'hf_' : {tk.startswith('hf_')}, "
+              f"espaces/retours : {any(c.isspace() for c in str(cfg['hf_token']).strip())}, variable HF_TOKEN deja presente : {os.environ.get('HF_TOKEN') is not None}")
+        os.environ.pop("HF_TOKEN", None)           # evite le conflit avec une variable deja posee par Kaggle
+        from huggingface_hub import login, HfApi
+        ok = False
+        for essai in range(1, 4):
+            try:
+                login(token=tk, add_to_git_credential=False)
+                who = HfApi().whoami(token=tk)
+                print(f"Authentification Hugging Face OK (compte : {who.get('name')}).")
+                ok = True
+                break
+            except Exception as e:
+                print(f"[HF] connexion refusee (essai {essai}/3) : {str(e)[:160]}")
+                time.sleep(20)
+        if not ok:
+            raise RuntimeError("Connexion Hugging Face impossible apres 3 essais : le token recu par Kaggle est refuse. "
+                               "Verifie la variable HF_TOKEN de Vercel (valeur sans espace ni guillemets, droit Write) puis redeploie.")
+        os.environ["HF_TOKEN"] = tk
 
     import torch
     from transformers import AutoModelForCausalLM, AutoTokenizer, BitsAndBytesConfig
