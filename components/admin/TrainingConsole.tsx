@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { DEFAULT_DATASET, TRAINING_DATASETS, V2_DATASET_ID, type TrainingDatasetId } from '@/lib/training/datasets';
+import { DEFAULT_DATASET, TRAINING_DATASETS, V2_DATASET_ID, V3_DATASET_ID, isQwen3Dataset, type TrainingDatasetId } from '@/lib/training/datasets';
 
 /* =========================================================
    Types
@@ -476,7 +476,8 @@ export default function TrainingConsole() {
   const isActive = Boolean(activeJob);
   const launching = busy === 'launching';
   const locked = isActive || busy !== null;
-  const isV2 = dataset === V2_DATASET_ID;
+  const isV3 = dataset === V3_DATASET_ID;
+  const isV2 = isQwen3Dataset(dataset);   // Qwen3-8B (v2 ou v3)
 
   /* ---------- Chargement liste + checkpoints ---------- */
 
@@ -540,7 +541,7 @@ export default function TrainingConsole() {
         const short = job.id.slice(0, 8);
 
         if (job.status === 'running') addLog('NOVA', `Job ${short} : l'apprentissage a commencé.`);
-        if (job.status === 'complete') addLog('NOVA', `Job ${short} : entraînement terminé. LoRA publié (${job.dataset === V2_DATASET_ID ? 'v2-qwen3' : job.lora_path}/).`);
+        if (job.status === 'complete') addLog('NOVA', `Job ${short} : entraînement terminé. LoRA publié (${job.dataset === V3_DATASET_ID ? 'v3-qwen3' : job.dataset === V2_DATASET_ID ? 'v2-qwen3' : job.lora_path}/).`);
         if (job.status === 'failed') addLog('SYSTEM', `Job ${short} : échec. ${job.error_message ?? ''}`.trim());
         if (job.status === 'cancelled') addLog('SYSTEM', `Job ${short} : annulé.`);
       }
@@ -612,9 +613,9 @@ export default function TrainingConsole() {
     if (!Number.isInteger(g) || g < 1 || g > 64) return 'Gradient accumulation : entier entre 1 et 64.';
     if (!Number.isFinite(lr) || lr < 1e-6 || lr > 5e-4) return 'Learning rate : entre 0.000001 et 0.0005.';
     if (!Number.isInteger(c) || c < 50 || c > 1000) return 'Checkpoint interval : entier entre 50 et 1000.';
-    if (resume && !resumeCheckpoint) return 'Choisissez un checkpoint de reprise.';
+    if (resume && !isV3 && !resumeCheckpoint) return 'Choisissez un checkpoint de reprise.';
     return null;
-  }, [epochs, batchSize, gradAcc, learningRate, checkpointInterval, resume, resumeCheckpoint]);
+  }, [epochs, batchSize, gradAcc, learningRate, checkpointInterval, resume, resumeCheckpoint, isV3]);
 
   const start = async () => {
     if (busy || isActive || formError) return;
@@ -634,7 +635,7 @@ export default function TrainingConsole() {
           learning_rate: Number(learningRate),
           checkpoint_interval: Number(checkpointInterval),
           resume,
-          resume_checkpoint: resume ? resumeCheckpoint : null,
+          resume_checkpoint: resume ? (isV3 ? 'checkpoint-0' : resumeCheckpoint) : null,
         }),
       });
       const created = await readJson(createRes);
@@ -796,7 +797,13 @@ export default function TrainingConsole() {
               ))}
             </select>
 
-            {isV2 && (
+            {isV3 && (
+              <div className="nt-hint">
+                v3 : réglages conseillés 2 epochs, accumulation 8, learning rate 0.0001, checkpoint tous les 150. Dure plus longtemps que la v2 (distillation, style, entraînement ~3 à 6 h) :
+                le script s'arrête proprement après 6 h. Pour continuer, relance avec la REPRISE sur ON (le point de reprise est retrouvé tout seul, aucun checkpoint à choisir).
+              </div>
+            )}
+            {isV2 && !isV3 && (
               <div className="nt-hint">
                 v2 : réglages conseillés 2 epochs, accumulation 8, learning rate 0.0001. Dure environ 1 h 30 à 2 h 30 sur la T4 (distillation,
                 entraînement, examen). Pas de reprise sur checkpoint en v2.
@@ -846,7 +853,10 @@ export default function TrainingConsole() {
               </button>
             </div>
 
-            {resume && (
+            {resume && isV3 && (
+              <div className="nt-hint">Reprise v3 automatique : le script reprend sur Hugging Face (v3-qwen3/). S'il n'y a pas de point de reprise, il repart de zéro.</div>
+            )}
+            {resume && !isV3 && (
               <>
                 <label>CHECKPOINT HUGGING FACE</label>
                 <select
@@ -872,7 +882,7 @@ export default function TrainingConsole() {
               </div>
               <div>
                 <label>LORA PATH</label>
-                <input value={isV2 ? 'v2-qwen3' : 'nova-lora'} disabled readOnly />
+                <input value={isV3 ? 'v3-qwen3' : isV2 ? 'v2-qwen3' : 'nova-lora'} disabled readOnly />
               </div>
             </div>
 

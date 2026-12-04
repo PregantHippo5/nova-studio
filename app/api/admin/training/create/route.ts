@@ -11,7 +11,7 @@
 import { requireAdmin } from '@/lib/requireAdmin';
 import { supabaseAdmin } from '@/lib/supabaseAdmin';
 import { listNovaiaCheckpoints } from '@/lib/huggingface/checkpoints';
-import { DEFAULT_DATASET, isAllowedDataset } from '@/lib/training/datasets';
+import { DEFAULT_DATASET, V3_DATASET_ID, isAllowedDataset } from '@/lib/training/datasets';
 
 const LOCKED_LORA_REPO = 'novastudio123/novaia-checkpoints';
 const LOCKED_LORA_PATH = 'nova-lora';
@@ -108,7 +108,10 @@ export async function POST(request: Request) {
 
   let resumeCheckpoint: string | null = null;
 
-  if (resume) {
+  if (resume && dataset === V3_DATASET_ID) {
+    // v3 : le script retrouve tout seul son point de reprise sur Hugging Face (v3-qwen3/). Valeur fictive pour respecter le format de la table.
+    resumeCheckpoint = 'checkpoint-0';
+  } else if (resume) {
     const raw = body.resume_checkpoint;
 
     if (typeof raw !== 'string' || !/^checkpoint-\d+$/.test(raw)) {
