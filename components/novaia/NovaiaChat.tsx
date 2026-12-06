@@ -31,7 +31,7 @@ import { useTasks, type Due } from '@/lib/novaia/useTasks';
 import VoiceOverlay, { type VoiceSub } from '@/components/novaia/VoiceOverlay';
 import SourceChip from '@/components/novaia/SourceChip';
 import { dictationSupported, ttsSupported, startDictation, speak, stopSpeaking, plainForSpeech } from '@/lib/novaia/voice';
-import { startListener, unlockAudio, playServerTts, stopServerTts, prefetchFillers, playFiller, fillerBusy, whenFillerDone, type Listener } from '@/lib/novaia/voiceClient';
+import { startListener, unlockAudio, playServerTts, stopServerTts, prefetchFillers, playFiller, fillerBusy, whenFillerDone, createLiveSpeaker, type Listener, type LiveSpeaker } from '@/lib/novaia/voiceClient';
 import { isHallucination, isFragment, kindForState } from '@/lib/novaia/voiceFlow';
 import {
   MAX_CONVERSATIONS,
@@ -149,6 +149,7 @@ export default function NovaiaChat({ locale, copy }: { locale: Locale; copy: Nov
   const handsRef = useRef<'off' | 'listening' | 'thinking' | 'speaking'>('off');
   const listenerRef = useRef<Listener | null>(null);
   const awaitReplyRef = useRef<'no' | 'sent' | 'running'>('no');
+  const liveSpeakerRef = useRef<LiveSpeaker | null>(null); // lecture à voix haute pendant que la réponse s'écrit
   const holdRef = useRef<{ text: string; count: number; timer: number } | null>(null); // début de phrase gardé en attendant la suite
   const fillerTimers = useRef<number[]>([]);
   const stepsRef = useRef<ReplyState[]>([]);
@@ -663,6 +664,7 @@ export default function NovaiaChat({ locale, copy }: { locale: Locale; copy: Nov
               if (mounted.current) setSteps((prev) => (prev.includes(v) ? prev : [...prev, v]));
             } else if (ev.t === 'txt' && typeof ev.v === 'string') {
               if (mounted.current) setLiveText(ev.v.slice(0, 6000));
+              liveSpeakRef.current(ev.v, false);
             } else if (ev.t === 'fin' && typeof ev.reply === 'string') {
               answered = true;
               const alt = ev.ab as { textB?: unknown; dimsA?: unknown; dimsB?: unknown } | undefined;
@@ -869,6 +871,35 @@ export default function NovaiaChat({ locale, copy }: { locale: Locale; copy: Nov
 
   const isOff = () => handsRef.current === 'off';
 
+  /** Mode vocal + voix serveur : on lit chaque phrase dès qu'elle est écrite, sans attendre la fin de la réponse. */
+  const liveSpeak = (text: string, final: boolean) => {
+    if (!voiceServer || awaitReplyRef.current === 'no') return;
+    const lg = locale === 'en' ? 'en' : 'fr';
+    if (!liveSpeakerRef.current) {
+      if (handsRef.current !== 'thinking') return;
+      liveSpeakerRef.current = createLiveSpeaker(lg, {
+        onStart: (first) => {
+          clearFillers();
+          setHandsBoth('speaking');
+          setVoiceSub({ who: 'ai', text: first });
+        },
+        onEnd: () => {
+          liveSpeakerRef.current = null;
+          backToListening();
+        },
+        waitFiller: () => whenFillerDone(),
+      });
+    }
+    if (isOff()) {
+      liveSpeakerRef.current.cancel();
+      liveSpeakerRef.current = null;
+      return;
+    }
+    liveSpeakerRef.current.push(text, final);
+  };
+  const liveSpeakRef = useRef(liveSpeak);
+  liveSpeakRef.current = liveSpeak;
+
   const backToListening = () => {
     if (isOff()) return;
     awaitReplyRef.current = 'no';
@@ -909,6 +940,8 @@ export default function NovaiaChat({ locale, copy }: { locale: Locale; copy: Nov
     listenerRef.current?.stop();
     listenerRef.current = null;
     awaitReplyRef.current = 'no';
+    liveSpeakerRef.current?.cancel();
+    liveSpeakerRef.current = null;
     stopSpeaking();
     stopServerTts();
     setHandsBoth('off');
@@ -918,6 +951,8 @@ export default function NovaiaChat({ locale, copy }: { locale: Locale; copy: Nov
   const deliver = (text: string) => {
     clearHold();
     if (handsRef.current !== 'listening' && handsRef.current !== 'thinking') return;
+    liveSpeakerRef.current?.cancel();
+    liveSpeakerRef.current = null;
     listenerRef.current?.pause();
     setHandsBoth('thinking');
     awaitReplyRef.current = 'sent';
@@ -1008,6 +1043,21 @@ export default function NovaiaChat({ locale, copy }: { locale: Locale; copy: Nov
       clearFillers();
       const conv = convsRef.current.find((c) => c.id === activeIdRef.current);
       const last = conv?.messages[conv.messages.length - 1];
+      const sp = liveSpeakerRef.current;
+      if (sp) {
+        if (!last || last.role !== 'assistant' || last.error) {
+          sp.cancel();
+          liveSpeakerRef.current = null;
+          return backToListening();
+        }
+        if (!sp.failed() || sp.started()) {
+          awaitReplyRef.current = 'running'; // le lecteur appellera backToListening à la fin
+          liveSpeakRef.current(last.content, true);
+          return;
+        }
+        sp.cancel(); // la voix du serveur n'a pas répondu : on lit tout d'un coup, comme avant (repli navigateur)
+        liveSpeakerRef.current = null;
+      }
       if (!last || last.role !== 'assistant' || last.error) return backToListening();
       setHandsBoth('speaking');
       setVoiceSub({ who: 'ai', text: plainForSpeech(last.content) });

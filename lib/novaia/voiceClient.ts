@@ -241,6 +241,142 @@ export async function playServerTts(markdown: string, lang: 'fr' | 'en', onEnd: 
 }
 
 
+// ------------------------------------------------------------------------------- lecture PENDANT que la réponse s'écrit
+// Au lieu d'attendre la fin de la réponse, on lit chaque phrase dès qu'elle est terminée : la voix démarre ~3 s après la question
+// au lieu de « temps de génération + temps de synthèse ». La suite est synthétisée pendant qu'on parle.
+export type LiveSpeaker = {
+  push: (fullText: string, final: boolean) => void; // texte COMPLET reçu jusqu'ici (markdown accepté)
+  cancel: () => void;
+  started: () => boolean;
+  failed: () => boolean;
+};
+
+const RESUME_START = /^(en résumé|en resume|en bref|in summary|to sum up|in short)\b/i; // le Space retire ce paragraphe dans la version finale : on ne le lit pas en avance
+
+export function createLiveSpeaker(
+  lang: 'fr' | 'en',
+  o: { onStart: (firstText: string) => void; onEnd: () => void; waitFiller: () => Promise<void> }
+): LiveSpeaker {
+  stopServerTts(); // incrémente le jeton : toute lecture précédente s'arrête
+  const mine = ttsToken;
+  if (!audioEl) audioEl = new Audio();
+  const el = audioEl;
+  const parts: string[] = [];
+  const audios: Promise<string | null>[] = [];
+  const get = (i: number) => (audios[i] ??= fetchChunk(parts[i], lang));
+  let consumed = 0; // caractères du texte « lisible » déjà mis en file
+  let isFinal = false;
+  let running = false;
+  let wake: (() => void) | null = null;
+  let startedFlag = false;
+  let failedFlag = false;
+  let ended = false;
+
+  const take = (plain: string, last: boolean) => {
+    for (;;) {
+      const rest = plain.slice(consumed);
+      if (!rest.trim()) return;
+      let cut = -1;
+      const re = /[.!?…]+(?=\s|$)/g;
+      let m: RegExpExecArray | null;
+      while ((m = re.exec(rest))) {
+        const end = m.index + m[0].length;
+        const need = parts.length === 0 ? 25 : 70; // la 1re tranche est courte (démarrage rapide), les suivantes un peu plus longues
+        if (end >= need || (last && end >= rest.trimEnd().length)) {
+          cut = end;
+          break;
+        }
+      }
+      if (cut < 0 && !last && rest.length > 230) {
+        const k = rest.lastIndexOf(', ', 200);
+        cut = k > 40 ? k + 1 : 200;
+      }
+      if (cut < 0) {
+        if (!last) return; // phrase pas encore finie
+        cut = rest.length;
+        if (cut > 380) {
+          const k = rest.lastIndexOf('. ', 380);
+          cut = k > 60 ? k + 1 : 380;
+        }
+      }
+      const piece = rest.slice(0, cut).trim();
+      if (!last && RESUME_START.test(piece)) return;
+      consumed += cut;
+      if (piece) parts.push(piece);
+      if (parts.length >= 14) return;
+    }
+  };
+
+  const pump = () => {
+    if (running) return;
+    running = true;
+    void (async () => {
+      let i = 0;
+      for (;;) {
+        if (mine !== ttsToken) return;
+        if (i < parts.length) {
+          const url = await get(i);
+          if (mine !== ttsToken) return;
+          if (!url) {
+            failedFlag = true;
+            return;
+          }
+          if (i === 0) {
+            await o.waitFiller();
+            if (mine !== ttsToken) return;
+            startedFlag = true;
+            o.onStart(parts[0]);
+          }
+          if (i + 1 < parts.length) void get(i + 1);
+          const ok = await new Promise<boolean>((resolve) => {
+            el.onended = () => resolve(true);
+            el.onerror = () => resolve(false);
+            el.src = url;
+            el.play().catch(() => resolve(false));
+          });
+          if (!ok) {
+            failedFlag = startedFlag ? false : true;
+            if (startedFlag) break;
+            return;
+          }
+          i++;
+        } else if (isFinal) {
+          break;
+        } else {
+          await new Promise<void>((r) => {
+            wake = r;
+          });
+          wake = null;
+        }
+      }
+      if (mine === ttsToken && !ended) {
+        ended = true;
+        o.onEnd();
+      }
+    })();
+  };
+
+  return {
+    push(full, final) {
+      if (mine !== ttsToken || failedFlag || ended) return;
+      isFinal = isFinal || final;
+      take(plainForSpeech(full), final);
+      if (parts.length > 0) pump();
+      else if (final && !running) {
+        ended = true; // rien à lire
+        o.onEnd();
+      }
+      wake?.();
+    },
+    cancel() {
+      if (mine === ttsToken) stopServerTts();
+      ended = true;
+    },
+    started: () => startedFlag,
+    failed: () => failedFlag,
+  };
+}
+
 // ------------------------------------------------------------------------------- phrases d'attente (masquent la latence)
 // Préparées à l'avance avec la MÊME voix que les réponses (Piper), mises en mémoire : au moment de s'en servir, aucune attente.
 const fillerAudio = new Map<string, string>(); // "fr|texte" -> data URL audio
