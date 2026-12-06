@@ -13,7 +13,8 @@ import type { ReplyState } from '@/lib/novaia/provider';
 import NovaiaPrefs from '@/components/novaia/NovaiaPrefs';
 import { prefsCopy } from '@/lib/novaia/prefsCopy';
 import { applyDims, cleanDims, cleanStyle, type Style } from '@/lib/novaia/style';
-import { detectFact } from '@/lib/novaia/facts';
+import { detectFact, isSensitiveFact } from '@/lib/novaia/facts';
+import { parseMemoryIntent, pickFacts, matchFacts, type MemoryIntent } from '@/lib/novaia/memory';
 import { fetchRemote, mergeConversations, pushConversation, pushDeletion, purgeOldDeletions, deleteAllRemote } from '@/lib/novaia/sync';
 import { putDoc, loadConvDocs, deleteConvDocs, clearAllDocs } from '@/lib/novaia/files';
 import { isPdf, openPdf, type OpenedPdf } from '@/lib/novaia/pdf';
@@ -232,7 +233,7 @@ export default function NovaiaChat({ locale, copy }: { locale: Locale; copy: Nov
     []
   );
   const tasksBadge = tk.tasks.filter((t) => !t.done).length;
-  const intentRef = useRef<(convId: string, i: Intent | PlotIntent | CircuitIntent) => void>(() => undefined);
+  const intentRef = useRef<(convId: string, i: Intent | PlotIntent | CircuitIntent | MemoryIntent) => void>(() => undefined);
 
   const [pdf, setPdf] = useState<{ doc: OpenedPdf; page: number; busy: boolean } | null>(null);
   const [facts, setFacts] = useState<{ id: number; content: string }[]>([]);
@@ -636,7 +637,7 @@ export default function NovaiaChat({ locale, copy }: { locale: Locale; copy: Nov
                 messages: payload,
                 stream: true,
                 style: styleRef.current,
-                memoire: factsRef.current.slice(0, 10).map((f) => f.content),
+                memoire: pickFacts(factsRef.current.map((f) => f.content), history[history.length - 1]?.content ?? '', 8),
                 resume: conv?.summary ?? '',
                 ab: abIndex,
               }),
@@ -789,7 +790,7 @@ export default function NovaiaChat({ locale, copy }: { locale: Locale; copy: Nov
       }
 
       setInput('');
-      setFactSuggestion(consent === true && userId ? detectFact(content, factsRef.current.map((f) => f.content)) : null);
+      setFactSuggestion(consent === true && userId && !parseMemoryIntent(content) ? detectFact(content, factsRef.current.map((f) => f.content)) : null);
       if (attachment) {
         const id = convId;
         setImageByConv((prev) => ({ ...prev, [id]: attachment }));
@@ -802,7 +803,7 @@ export default function NovaiaChat({ locale, copy }: { locale: Locale; copy: Nov
         setDocsByConv((prev) => ({ ...prev, [id]: { ...(prev[id] ?? {}), [msgId]: entry } }));
         void putDoc(id, msgId, entry);
       }
-      const intent = !eff ? (parseIntent(content) ?? parsePlotIntent(content) ?? parseCircuitIntent(content)) : null;
+      const intent = !eff ? (parseIntent(content) ?? parsePlotIntent(content) ?? parseCircuitIntent(content) ?? parseMemoryIntent(content)) : null;
       setAttachment(null);
       closePdf();
       setAttachError(null);
@@ -814,13 +815,53 @@ export default function NovaiaChat({ locale, copy }: { locale: Locale; copy: Nov
     },
     [activeId, convs, loading, ask, attachment, imageByConv, copy.imageDefaultQuestion, copy.imageAttached, consent, userId, pdf, pc.pdfPage]
   );
+  /** « souviens-toi que… » / « oublie que… » / « que sais-tu de moi ? » : traité par le code, sans GPU, et seulement si la mémoire est activée. */
+  const memoryAction = async (i: MemoryIntent, reply: (t: string) => void, fr: boolean) => {
+    if (!userId || !supabase) return reply(fr ? 'Connecte-toi pour que je retienne des choses : ta mémoire est enregistrée sur ton compte.' : 'Sign in so I can remember things: your memory is saved to your account.');
+    if (consent !== true)
+      return reply(
+        fr
+          ? 'Pour que je retienne des choses, il faut d’abord activer la mémoire : ouvre le bouton « Style » et accepte-la. Rien n’est gardé sans ton accord.'
+          : 'To remember things, memory must be turned on first: open the “Style” button and accept it. Nothing is kept without your consent.'
+      );
+    const known = factsRef.current;
+    if (i.type === 'mem-list') {
+      if (known.length === 0) return reply(fr ? 'Je ne retiens rien sur toi pour l’instant. Dis-moi « souviens-toi que… » pour que je note quelque chose.' : 'I am not remembering anything about you yet. Say “remember that…” and I will note it.');
+      const lines = known.slice(0, 30).map((f) => `- ${f.content}`).join('\n');
+      return reply((fr ? 'Voici ce que je retiens sur toi :\n\n' : 'Here is what I remember about you:\n\n') + lines + (fr ? '\n\nDis « oublie que… » pour retirer quelque chose.' : '\n\nSay “forget that…” to remove something.'));
+    }
+    if (i.type === 'mem-remember') {
+      if (isSensitiveFact(i.text))
+        return reply(
+          fr
+            ? 'Je préfère ne pas garder ce genre d’information (santé, mots de passe, adresse, argent, opinions…). Garde-la pour toi, je ne la retiens pas.'
+            : 'I would rather not keep this kind of information (health, passwords, address, money, opinions…). Keep it to yourself; I will not store it.'
+        );
+      if (known.some((f) => f.content.toLowerCase() === i.text.toLowerCase())) return reply(fr ? 'Je le savais déjà.' : 'I already knew that.');
+      const { data, error } = await supabase.from('novaia_memories').insert({ user_id: userId, content: i.text.slice(0, 300), kind: 'fait' }).select('id, content').single();
+      if (error || !data) return reply(fr ? 'Je n’ai pas réussi à l’enregistrer pour l’instant. Réessaie dans un moment.' : 'I could not save that right now. Try again in a moment.');
+      setFacts((prev) => [data, ...prev]);
+      return reply(fr ? `C’est noté : « ${i.text} ».` : `Noted: “${i.text}”.`);
+    }
+    // oublier
+    if (i.all) return reply(fr ? 'Pour tout effacer d’un coup : bouton « Style », puis « Tout oublier ». Sinon dis-moi quoi oublier, par exemple « oublie que j’habite à Lyon ».' : 'To erase everything at once: “Style” button, then “Forget everything”. Otherwise tell me what to forget, e.g. “forget that I live in Lyon”.');
+    const found = matchFacts(known, i.query);
+    if (found.length === 0) return reply(fr ? `Je n’ai rien retenu qui corresponde à « ${i.query} ».` : `I have nothing saved that matches “${i.query}”.`);
+    if (found.length > 1)
+      return reply((fr ? 'Plusieurs souvenirs correspondent, précise lequel :\n\n' : 'Several memories match, tell me which one:\n\n') + found.slice(0, 5).map((f) => `- ${f.content}`).join('\n'));
+    const target = found[0];
+    await deleteFact(target.id);
+    return reply(fr ? `J’ai oublié : « ${target.content} ».` : `Forgotten: “${target.content}”.`);
+  };
+
   intentRef.current = (convId, i) => {
     const reply = (text: string) =>
       setConvs((prev) =>
         prev.map((c) => (c.id === convId ? { ...c, updatedAt: Date.now(), messages: [...c.messages, { id: nextMessageId(c), role: 'assistant' as const, content: text }].slice(-MAX_MESSAGES) } : c))
       );
     const fr = locale !== 'en';
-    if (i.type === 'plot' || i.type === 'circuit') reply(i.text + '\n\n' + i.block);
+    if (i.type === 'mem-remember' || i.type === 'mem-forget' || i.type === 'mem-list') void memoryAction(i, reply, fr);
+    else if (i.type === 'plot' || i.type === 'circuit') reply(i.text + '\n\n' + i.block);
     else if (i.type === 'plotError' || i.type === 'circuitError') reply(i.text);
     else if (i.type === 'open') {
       setTasksOpen(true);
