@@ -7,9 +7,9 @@ export type VoiceInfo = { id: string; label: string; hint: { fr: string; en: str
 
 export const VOICES: Record<VoiceLang, VoiceInfo[]> = {
   fr: [
-    { id: 'siwis', label: 'Siwis', hint: { fr: 'Femme, claire (par défaut)', en: 'Woman, clear (default)' } },
+    { id: 'gilles', label: 'Gilles', hint: { fr: 'Homme, voix boostée (par défaut)', en: 'Man, boosted voice (default)' } },
+    { id: 'siwis', label: 'Siwis', hint: { fr: 'Femme, claire', en: 'Woman, clear' } },
     { id: 'tom', label: 'Tom', hint: { fr: 'Homme, posé', en: 'Man, calm' } },
-    { id: 'gilles', label: 'Gilles', hint: { fr: 'Homme, plus léger (qualité plus basse)', en: 'Man, lighter (lower quality)' } },
   ],
   en: [
     { id: 'lessac', label: 'Lessac', hint: { fr: 'Femme, américaine (par défaut)', en: 'Woman, American (default)' } },
@@ -18,7 +18,7 @@ export const VOICES: Record<VoiceLang, VoiceInfo[]> = {
   ],
 };
 
-export const DEFAULT_VOICE: Record<VoiceLang, string> = { fr: 'siwis', en: 'lessac' };
+export const DEFAULT_VOICE: Record<VoiceLang, string> = { fr: 'gilles', en: 'lessac' };
 
 export const voiceIdOk = (lang: VoiceLang, id: unknown): id is string => typeof id === 'string' && VOICES[lang].some((v) => v.id === id);
 
