@@ -190,18 +190,25 @@ export function stopServerTts(): void {
 
 /** Voix choisie par la personne pour cette langue ; `voice` sert à l'aperçu d'une autre voix. */
 export async function fetchChunk(text: string, lang: 'fr' | 'en', voice?: string): Promise<string | null> {
-  try {
-    const r = await fetch('/api/novaia/voice/speak', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'Accept-Language': lang },
-      body: JSON.stringify({ text, locale: lang, voice: voice ?? getVoice(lang) }),
-    });
-    if (!r.ok) return null;
-    const d = (await r.json().catch(() => null)) as { audio?: unknown } | null;
-    return d && typeof d.audio === 'string' && d.audio.startsWith('data:audio/') ? d.audio : null;
-  } catch {
-    return null;
+  const v = voice ?? getVoice(lang);
+  // 2 essais : la première demande d'une voix peut tomber pendant que le Space la télécharge ou se réveille
+  for (let essai = 0; essai < 2; essai++) {
+    try {
+      const r = await fetch('/api/novaia/voice/speak', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Accept-Language': lang },
+        body: JSON.stringify({ text, locale: lang, voice: v }),
+      });
+      if (r.status === 429) return null;
+      if (r.ok) {
+        const d = (await r.json().catch(() => null)) as { audio?: unknown } | null;
+        if (d && typeof d.audio === 'string' && d.audio.startsWith('data:audio/')) return d.audio;
+      }
+    } catch {
+      /* on réessaie une fois */
+    }
   }
+  return null;
 }
 
 /** Lit la réponse avec la voix du serveur. Retourne false si impossible dès le début (l'appelant se replie sur la voix du navigateur). */
