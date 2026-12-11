@@ -2061,6 +2061,7 @@ export default function NovaiaChat({ locale, copy }: { locale: Locale; copy: Nov
       )}
       {prefsOpen && (
         <NovaiaPrefs
+          voiceServer={voiceServer}
           c={pc}
           locale={locale}
           style={style}

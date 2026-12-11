@@ -55,6 +55,6 @@ export function transcribeAudio(audioDataUrl: string, locale: 'fr' | 'en'): Prom
 }
 
 /** Texte → audio WAV (data URL). null = Space indisponible. */
-export function synthesizeSpeech(text: string, locale: 'fr' | 'en'): Promise<string | null> {
-  return callSpace('speak', [text.slice(0, 700), locale], 40_000);
+export function synthesizeSpeech(text: string, locale: 'fr' | 'en', voice = ''): Promise<string | null> {
+  return callSpace('speak', [text.slice(0, 700), locale, voice], 40_000);
 }

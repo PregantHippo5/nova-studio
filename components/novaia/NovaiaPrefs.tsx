@@ -2,6 +2,7 @@
 
 import { PRESETS, STYLE_KEYS, STYLE_OPTIONS, sameStyle, type Style, type StyleKey } from '@/lib/novaia/style';
 import type { PrefsCopy } from '@/lib/novaia/prefsCopy';
+import VoicePicker from '@/components/novaia/VoicePicker';
 
 interface Props {
   c: PrefsCopy;
@@ -18,10 +19,11 @@ interface Props {
   onDeleteFact: (id: number) => void;
   onClose: () => void;
   error: boolean;
+  voiceServer?: boolean; // voix du serveur disponible : on propose le choix de la voix
 }
 
 /** Panneau de style : six réglages mixables, préréglages, consentement et « tout oublier ». */
-export default function NovaiaPrefs({ c, locale, style, onStyle, loggedIn, consent, onConsent, onForget, syncOn, onSync, facts, onDeleteFact, onClose, error }: Props) {
+export default function NovaiaPrefs({ c, locale, style, onStyle, loggedIn, consent, onConsent, onForget, syncOn, onSync, facts, onDeleteFact, onClose, error, voiceServer }: Props) {
   const toggle = (k: StyleKey, v: string) => {
     const next: Style = { ...style };
     if (next[k] === v) delete next[k];
@@ -141,6 +143,8 @@ export default function NovaiaPrefs({ c, locale, style, onStyle, loggedIn, conse
           )}
           {error && <p className="mt-2 text-[0.75rem] text-red-700">{c.saveError}</p>}
         </div>
+
+        {voiceServer && <VoicePicker locale={locale} />}
 
         {loggedIn && (
           <div className="mt-5 rounded-[20px] border border-line/70 p-4 text-[0.82rem] leading-relaxed text-ink/85">

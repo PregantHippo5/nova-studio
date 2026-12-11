@@ -1,7 +1,8 @@
 // app/api/novaia/voice/speak/route.ts
-// POST { locale, text } : text ≤ 700 caractères. Réponse : { audio } (data URL WAV).
+// POST { locale, text, voice? } : text ≤ 700 caractères. Réponse : { audio } (data URL WAV).
 import { synthesizeSpeech, voiceEnabled } from '@/lib/novaia/voiceSpace';
 import { limite, messageLimite } from '@/lib/novaia/ratelimit';
+import { voiceIdOk } from '@/lib/novaia/voices';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -20,7 +21,7 @@ export async function POST(request: Request) {
     return Response.json({ error: messageLimite(verdict, en ? 'en' : 'fr'), limite: verdict }, { status: 429 });
   }
 
-  let body: { locale?: unknown; text?: unknown };
+  let body: { locale?: unknown; text?: unknown; voice?: unknown };
   try {
     body = JSON.parse(await request.text());
   } catch {
@@ -28,7 +29,8 @@ export async function POST(request: Request) {
   }
   const text = typeof body.text === 'string' ? body.text.replace(/\s+/g, ' ').trim().slice(0, 700) : '';
   if (!text) return Response.json({ error: 'Texte vide.' }, { status: 400 });
-  const audio = await synthesizeSpeech(text, body.locale === 'en' ? 'en' : 'fr');
+  const lang = body.locale === 'en' ? 'en' : 'fr';
+  const audio = await synthesizeSpeech(text, lang, voiceIdOk(lang, body.voice) ? body.voice : '');
   if (!audio) return Response.json({ error: 'Voix indisponible.' }, { status: 502 });
   return Response.json({ audio });
 }

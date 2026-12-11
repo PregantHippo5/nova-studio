@@ -5,6 +5,7 @@
 //  - l'enregistrement est fait en PCM 16 kHz mono puis écrit en WAV : aucun problème de codec, Whisper le lit partout ;
 //  - lecture de la réponse par la voix du serveur (Piper), avec repli sur la voix du navigateur.
 // Rien n'est envoyé tant que tu ne parles pas, et rien n'est enregistré avant le clic sur « Mode vocal ».
+import { getVoice } from '@/lib/novaia/voices';
 import { chunks, plainForSpeech } from '@/lib/novaia/voice';
 import { fillerList, type FillerKind } from '@/lib/novaia/voiceFlow';
 
@@ -187,12 +188,13 @@ export function stopServerTts(): void {
   }
 }
 
-async function fetchChunk(text: string, lang: 'fr' | 'en'): Promise<string | null> {
+/** Voix choisie par la personne pour cette langue ; `voice` sert à l'aperçu d'une autre voix. */
+export async function fetchChunk(text: string, lang: 'fr' | 'en', voice?: string): Promise<string | null> {
   try {
     const r = await fetch('/api/novaia/voice/speak', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'Accept-Language': lang },
-      body: JSON.stringify({ text, locale: lang }),
+      body: JSON.stringify({ text, locale: lang, voice: voice ?? getVoice(lang) }),
     });
     if (!r.ok) return null;
     const d = (await r.json().catch(() => null)) as { audio?: unknown } | null;
@@ -388,16 +390,17 @@ const fillerLoading = new Set<string>();
 const PREPARE: [FillerKind, number[]][] = [['generic', [0, 1, 2]], ['recherche', [0]], ['calcul', [0]], ['reflexion', [0]], ['encore', [0, 1]]];
 
 export async function prefetchFillers(lang: 'fr' | 'en', alive: () => boolean): Promise<void> {
-  if (fillerLoading.has(lang)) return;
-  fillerLoading.add(lang);
+  const vk = lang + '|' + getVoice(lang);
+  if (fillerLoading.has(vk)) return;
+  fillerLoading.add(vk);
   try {
     for (const [kind, idx] of PREPARE) {
       for (const i of idx) {
         const text = fillerList(kind, lang)[i];
-        const key = lang + '|' + text;
+        const key = vk + '|' + text;
         if (fillerAudio.has(key)) continue;
         if (!alive()) {
-          fillerLoading.delete(lang); // interrompu : une prochaine session reprendra
+          fillerLoading.delete(vk); // interrompu : une prochaine session reprendra
           return;
         }
         const url = await fetchChunk(text, lang);
@@ -406,14 +409,14 @@ export async function prefetchFillers(lang: 'fr' | 'en', alive: () => boolean): 
       }
     }
   } catch {
-    fillerLoading.delete(lang);
+    fillerLoading.delete(vk);
   }
 }
 
 /** Joue une phrase d'attente prête (variante choisie par `n`, pour ne pas répéter). Silence si rien n'est prêt : mieux vaut rien qu'une autre voix. */
 export function playFiller(kind: FillerKind, lang: 'fr' | 'en', n = 0): boolean {
   const ready = fillerList(kind, lang)
-    .map((t) => fillerAudio.get(lang + '|' + t))
+    .map((t) => fillerAudio.get(lang + '|' + getVoice(lang) + '|' + t))
     .filter((u): u is string => !!u);
   if (ready.length === 0) return false;
   const url = ready[n % ready.length];
