@@ -32,6 +32,7 @@ import { useTasks, type Due } from '@/lib/novaia/useTasks';
 import VoiceOverlay, { type VoiceSub } from '@/components/novaia/VoiceOverlay';
 import SourceChip from '@/components/novaia/SourceChip';
 import { dictationSupported, ttsSupported, startDictation, speak, stopSpeaking, plainForSpeech } from '@/lib/novaia/voice';
+import { guessLang } from '@/lib/novaia/voices';
 import { startListener, unlockAudio, playServerTts, stopServerTts, prefetchFillers, playFiller, fillerBusy, whenFillerDone, createLiveSpeaker, type Listener, type LiveSpeaker } from '@/lib/novaia/voiceClient';
 import { isHallucination, isFragment, kindForState } from '@/lib/novaia/voiceFlow';
 import {
@@ -891,7 +892,7 @@ export default function NovaiaChat({ locale, copy }: { locale: Locale; copy: Nov
   }, [steps]);
 
   const speakAny = (text: string, onEnd: () => void) => {
-    const lg = locale === 'en' ? 'en' : 'fr';
+    const lg = guessLang(text, locale === 'en' ? 'en' : 'fr');
     const browser = () => (ttsSupported() ? speak(text, lg, onEnd) : onEnd());
     const go = () => {
       if (!voiceServer) return browser();
@@ -915,9 +916,12 @@ export default function NovaiaChat({ locale, copy }: { locale: Locale; copy: Nov
   /** Mode vocal + voix serveur : on lit chaque phrase dès qu'elle est écrite, sans attendre la fin de la réponse. */
   const liveSpeak = (text: string, final: boolean) => {
     if (!voiceServer || awaitReplyRef.current === 'no') return;
-    const lg = locale === 'en' ? 'en' : 'fr';
     if (!liveSpeakerRef.current) {
       if (handsRef.current !== 'thinking') return;
+      if (!final && text.length < 40) return; // trop court pour deviner la langue de la réponse
+    }
+    const lg = guessLang(text, locale === 'en' ? 'en' : 'fr');
+    if (!liveSpeakerRef.current) {
       liveSpeakerRef.current = createLiveSpeaker(lg, {
         onStart: (first) => {
           clearFillers();
