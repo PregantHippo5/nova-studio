@@ -32,7 +32,7 @@ import { useTasks, type Due } from '@/lib/novaia/useTasks';
 import VoiceOverlay, { type VoiceSub } from '@/components/novaia/VoiceOverlay';
 import SourceChip from '@/components/novaia/SourceChip';
 import { dictationSupported, ttsSupported, startDictation, speak, stopSpeaking, plainForSpeech } from '@/lib/novaia/voice';
-import { guessLang } from '@/lib/novaia/voices';
+import { guessLang, guessLangOrNull } from '@/lib/novaia/voices';
 import { startListener, unlockAudio, playServerTts, stopServerTts, prefetchFillers, playFiller, fillerBusy, whenFillerDone, createLiveSpeaker, type Listener, type LiveSpeaker } from '@/lib/novaia/voiceClient';
 import { isHallucination, isFragment, kindForState } from '@/lib/novaia/voiceFlow';
 import {
@@ -918,7 +918,7 @@ export default function NovaiaChat({ locale, copy }: { locale: Locale; copy: Nov
     if (!voiceServer || awaitReplyRef.current === 'no') return;
     if (!liveSpeakerRef.current) {
       if (handsRef.current !== 'thinking') return;
-      if (!final && text.length < 40) return; // trop court pour deviner la langue de la réponse
+      if (!final && text.length < 220 && guessLangOrNull(text) === null) return; // pas encore assez de mots pour deviner la langue de la réponse
     }
     const lg = guessLang(text, locale === 'en' ? 'en' : 'fr');
     if (!liveSpeakerRef.current) {

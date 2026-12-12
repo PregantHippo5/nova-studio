@@ -43,16 +43,21 @@ export function setVoice(lang: VoiceLang, id: string): void {
   }
 }
 
-const EN_W = /\b(the|and|is|are|was|you|your|that|this|with|for|have|has|not|but|what|it's|i'm|don't|can|will|would|of|to|in)\b/gi;
-const FR_W = /\b(le|la|les|des|une|un|et|est|sont|que|qui|pour|dans|pas|vous|tu|je|il|elle|ce|cette|avec|sur|mais|du|au|en|de|ne)\b/gi;
+const EN_W = /\b(the|and|is|are|was|were|you|your|that|this|with|for|have|has|not|but|what|it's|i'm|here's|here|there|don't|can|will|would|could|should|of|to|in|a|an|i|it|sure|yes|no|okay|so|about|how|why|when|who|my|me|we|they|he|she|do|does|did|be|been|on|at|by|from|or|if|as|just|some|any|let|know|think|like|really|also)\b/gi;
+const FR_W = /\b(le|la|les|des|une|un|et|est|sont|que|qui|pour|dans|pas|vous|tu|je|il|elle|ce|cette|avec|sur|mais|du|au|en|de|ne|oui|non|bien|voici|alors|donc|ou|où|ça|c'est|j'ai|n'est|mon|ma|mes|ton|nous|ils|on|se|si|plus|très|comme|aussi|bien sûr)\b/gi;
 
 /** Langue du texte à lire (la réponse peut être en anglais alors que l'interface est en français, et inversement). */
 export function guessLang(text: string, fallback: VoiceLang): VoiceLang {
+  return guessLangOrNull(text) ?? fallback;
+}
+
+/** null = pas assez de mots pour décider. */
+export function guessLangOrNull(text: string): VoiceLang | null {
   const t = text.replace(/```[\s\S]*?```/g, ' ').slice(0, 600);
   const en = (t.match(EN_W) || []).length;
   const fr = (t.match(FR_W) || []).length + (t.match(/[àâçéèêëîïôùûœ]/gi) || []).length;
-  if (en + fr < 3) return fallback;
+  if (en + fr < 3) return null;
   if (en > fr * 1.3) return 'en';
   if (fr > en * 1.3) return 'fr';
-  return fallback;
+  return null;
 }
