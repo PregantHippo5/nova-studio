@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { DEFAULT_DATASET, TRAINING_DATASETS, V2_DATASET_ID, V3_DATASET_ID, isQwen3Dataset, type TrainingDatasetId } from '@/lib/training/datasets';
+import { DEFAULT_DATASET, TRAINING_DATASETS, V2_DATASET_ID, V3_DATASET_ID, V4_DATASET_ID, isQwen3Dataset, loraFolderOf, type TrainingDatasetId } from '@/lib/training/datasets';
 
 /* =========================================================
    Types
@@ -476,7 +476,8 @@ export default function TrainingConsole() {
   const isActive = Boolean(activeJob);
   const launching = busy === 'launching';
   const locked = isActive || busy !== null;
-  const isV3 = dataset === V3_DATASET_ID;
+  const isV4 = dataset === V4_DATASET_ID;
+  const isV3 = dataset === V3_DATASET_ID || isV4;   // v3 et v4 : reprise automatique, mêmes réglages
   const isV2 = isQwen3Dataset(dataset);   // Qwen3-8B (v2 ou v3)
 
   /* ---------- Chargement liste + checkpoints ---------- */
@@ -541,7 +542,7 @@ export default function TrainingConsole() {
         const short = job.id.slice(0, 8);
 
         if (job.status === 'running') addLog('NOVA', `Job ${short} : l'apprentissage a commencé.`);
-        if (job.status === 'complete') addLog('NOVA', `Job ${short} : entraînement terminé. LoRA publié (${job.dataset === V3_DATASET_ID ? 'v3-qwen3' : job.dataset === V2_DATASET_ID ? 'v2-qwen3' : job.lora_path}/).`);
+        if (job.status === 'complete') addLog('NOVA', `Job ${short} : entraînement terminé. LoRA publié (${loraFolderOf(job.dataset) ?? job.lora_path}/).`);
         if (job.status === 'failed') addLog('SYSTEM', `Job ${short} : échec. ${job.error_message ?? ''}`.trim());
         if (job.status === 'cancelled') addLog('SYSTEM', `Job ${short} : annulé.`);
       }
@@ -797,7 +798,14 @@ export default function TrainingConsole() {
               ))}
             </select>
 
-            {isV3 && (
+            {isV4 && (
+              <div className="nt-hint">
+                v4 : la v3 + une étape créative (blagues, histoires, poèmes, traductions naturelles) et un examen créatif à la fin. Mêmes réglages que la v3
+                (2 epochs, accumulation 8, learning rate 0.0001, checkpoint tous les 150). Compte ~1 h de plus que la v3 ; le script s'arrête proprement après 6 h
+                d'entraînement : relance avec la REPRISE sur ON pour continuer. L'adaptateur va dans v4-qwen3/ (v2 et v3 restent intacts).
+              </div>
+            )}
+            {dataset === V3_DATASET_ID && (
               <div className="nt-hint">
                 v3 : réglages conseillés 2 epochs, accumulation 8, learning rate 0.0001, checkpoint tous les 150. Dure plus longtemps que la v2 (distillation, style, entraînement ~3 à 6 h) :
                 le script s'arrête proprement après 6 h. Pour continuer, relance avec la REPRISE sur ON (le point de reprise est retrouvé tout seul, aucun checkpoint à choisir).
@@ -854,7 +862,7 @@ export default function TrainingConsole() {
             </div>
 
             {resume && isV3 && (
-              <div className="nt-hint">Reprise v3 automatique : le script reprend sur Hugging Face (v3-qwen3/). S'il n'y a pas de point de reprise, il repart de zéro.</div>
+              <div className="nt-hint">Reprise automatique : le script reprend sur Hugging Face ({loraFolderOf(dataset)}/). S'il n'y a pas de point de reprise, il repart de zéro.</div>
             )}
             {resume && !isV3 && (
               <>
@@ -882,7 +890,7 @@ export default function TrainingConsole() {
               </div>
               <div>
                 <label>LORA PATH</label>
-                <input value={isV3 ? 'v3-qwen3' : isV2 ? 'v2-qwen3' : 'nova-lora'} disabled readOnly />
+                <input value={loraFolderOf(dataset) ?? 'nova-lora'} disabled readOnly />
               </div>
             </div>
 
