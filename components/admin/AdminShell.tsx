@@ -10,6 +10,7 @@ const links = [
   { href: '/admin/roadmap', label: 'Roadmap' },
   { href: '/admin/team', label: 'Équipe' },
   { href: '/admin/novaia-training', label: 'NovaIA Training' },
+  { href: '/admin/novaia-compare', label: 'NovaIA Comparer' },
 ];
 
 export default function AdminShell({
