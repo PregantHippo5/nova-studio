@@ -21,7 +21,9 @@ export type WeatherCard = {
 export type Side = { n: string; a: string; s: string | null; logo?: string };
 export type SportCard = { k: 'sport'; league: string; home: Side; away: Side; state: 'pre' | 'live' | 'final'; detail: string; sugg: string[] };
 export type RankCard = { k: 'classement'; title: string; rows: string[][]; sugg: string[] };
-export type CardData = PriceCard | WeatherCard | SportCard | RankCard;
+export type FicheCard = { k: 'fiche'; title: string; desc: string; text: string; img?: string; url?: string; sugg: string[] };
+export type PistesCard = { k: 'pistes'; title: string; sugg: string[] };
+export type CardData = PriceCard | WeatherCard | SportCard | RankCard | FicheCard | PistesCard;
 
 const str = (v: unknown, n: number) => (typeof v === 'string' ? v.slice(0, n) : '');
 const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
@@ -94,6 +96,20 @@ export function parseCard(raw: string): CardData | null {
     const state = o.state === 'live' || o.state === 'final' || o.state === 'pre' ? o.state : null;
     if (!home || !away || !state) return null;
     return { k: 'sport', league: str(o.league, 30), home, away, state, detail: str(o.detail, 60), sugg: sugg(o.sugg) };
+  }
+  if (o.k === 'fiche') {
+    const title = str(o.title, 80);
+    const text = str(o.text, 420);
+    if (!title || !text) return null;
+    const img = typeof o.img === 'string' && /^https:\/\/upload\.wikimedia\.org\/[\w\-./%()]+$/.test(o.img) ? o.img.slice(0, 300) : undefined;
+    const url = typeof o.url === 'string' && /^https:\/\/(fr|en)\.wikipedia\.org\/wiki\/[^\s"<>]+$/.test(o.url) ? o.url.slice(0, 300) : undefined;
+    return { k: 'fiche', title, desc: str(o.desc, 120), text, ...(img ? { img } : {}), ...(url ? { url } : {}), sugg: sugg(o.sugg) };
+  }
+  if (o.k === 'pistes') {
+    const title = str(o.title, 140);
+    const s = sugg(o.sugg);
+    if (!title || s.length === 0) return null;
+    return { k: 'pistes', title, sugg: s };
   }
   if (o.k === 'classement') {
     if (!Array.isArray(o.rows)) return null;

@@ -103,11 +103,11 @@ const SKY: Record<Icon, string> = {
 };
 
 /** Carte « données en direct » : dessinée par React à partir de valeurs validées (aucun HTML injecté). */
-function Chips({ items, onAsk, en }: { items: string[]; onAsk?: (t: string) => void; en: boolean }) {
+function Chips({ items, onAsk, en, label }: { items: string[]; onAsk?: (t: string) => void; en: boolean; label?: string }) {
   if (!onAsk || items.length === 0) return null;
   return (
     <div className="relative border-t border-line px-4 py-3">
-      <div className="mb-2 text-xs text-muted">{en ? 'If you want, I can also:' : 'Si tu veux, je peux aussi :'}</div>
+      <div className="mb-2 text-xs text-muted">{label ?? (en ? 'If you want, I can also:' : 'Si tu veux, je peux aussi :')}</div>
       <div className="flex flex-wrap gap-2">
         {items.map((t) => (
           <button
@@ -196,11 +196,44 @@ export default function LiveCard({ data, locale = 'fr', onAsk }: { data: CardDat
     );
   }
 
+  if (data.k === 'fiche') {
+    return (
+      <figure className={frame}>
+        <div className="flex gap-4 p-5">
+          {data.img && (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={data.img} alt="" width={88} height={88} loading="lazy" referrerPolicy="no-referrer" className="h-[88px] w-[88px] shrink-0 rounded-2xl object-cover" />
+          )}
+          <div className="min-w-0 flex-1">
+            <div className="text-base font-semibold text-ink">{data.title}</div>
+            {data.desc && <div className="mt-0.5 text-xs uppercase tracking-widest text-muted">{data.desc}</div>}
+            <p className="mt-2 text-sm leading-relaxed text-ink/90">{data.text}</p>
+            {data.url && (
+              <a href={data.url} target="_blank" rel="noopener noreferrer" className="mt-3 inline-block text-xs font-semibold text-ink underline underline-offset-4">
+                {en ? 'Read on Wikipedia' : 'Lire sur Wikipédia'}
+              </a>
+            )}
+          </div>
+        </div>
+        <Chips items={data.sugg} onAsk={onAsk} en={en} />
+      </figure>
+    );
+  }
+
+  if (data.k === 'pistes') {
+    return (
+      <figure className={frame}>
+        <div className="px-5 pb-1 pt-5 text-sm font-semibold text-ink">{data.title}</div>
+        <Chips items={data.sugg} onAsk={onAsk} en={en} label={en ? 'Pick one:' : 'Choisis une piste :'} />
+      </figure>
+    );
+  }
+
   if (data.k === 'classement') {
     return (
       <figure className={frame}>
         <div className="px-5 pb-2 pt-5 text-xs font-semibold uppercase tracking-widest text-muted">{data.title}</div>
-        <ol className="px-3 pb-3">
+        <ol className="list-none px-3 pb-3">
           {data.rows.map((r, i) => (
             <li key={i} className={`flex items-center gap-3 rounded-2xl px-2 py-2 text-sm ${i === 0 ? 'bg-amber-400/15' : i % 2 ? 'bg-ink/[0.03]' : ''}`}>
               <span className={`grid h-7 w-7 shrink-0 place-items-center rounded-full text-xs font-semibold tabular-nums ${i < 3 ? 'bg-ink text-paper' : 'bg-ink/[0.07] text-ink'}`}>{r[0]}</span>
