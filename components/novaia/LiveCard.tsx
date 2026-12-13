@@ -207,7 +207,7 @@ export default function LiveCard({ data, locale = 'fr', onAsk }: { data: CardDat
           <div className="min-w-0 flex-1">
             <div className="text-base font-semibold text-ink">{data.title}</div>
             {data.desc && <div className="mt-0.5 text-xs uppercase tracking-widest text-muted">{data.desc}</div>}
-            <p className="mt-2 text-sm leading-relaxed text-ink/90">{data.text}</p>
+            {data.text && <p className="mt-2 text-sm leading-relaxed text-ink/90">{data.text}</p>}
             {data.url && (
               <a href={data.url} target="_blank" rel="noopener noreferrer" className="mt-3 inline-block text-xs font-semibold text-ink underline underline-offset-4">
                 {en ? 'Read on Wikipedia' : 'Lire sur Wikipédia'}

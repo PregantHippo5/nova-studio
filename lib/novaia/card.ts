@@ -100,7 +100,7 @@ export function parseCard(raw: string): CardData | null {
   if (o.k === 'fiche') {
     const title = str(o.title, 80);
     const text = str(o.text, 420);
-    if (!title || !text) return null;
+    if (!title) return null;
     const img = typeof o.img === 'string' && /^https:\/\/upload\.wikimedia\.org\/[\w\-./%()]+$/.test(o.img) ? o.img.slice(0, 300) : undefined;
     const url = typeof o.url === 'string' && /^https:\/\/(fr|en)\.wikipedia\.org\/wiki\/[^\s"<>]+$/.test(o.url) ? o.url.slice(0, 300) : undefined;
     return { k: 'fiche', title, desc: str(o.desc, 120), text, ...(img ? { img } : {}), ...(url ? { url } : {}), sugg: sugg(o.sugg) };
